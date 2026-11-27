@@ -514,7 +514,7 @@ try {
             # portproxy half.
             foreach ($vm in $newVms |
                     Where-Object { $_.kind -eq 'router' }) {
-                        
+
                 if ($vm.PSObject.Properties['ipAddress'] `
                         -and $vm.ipAddress) {
 
