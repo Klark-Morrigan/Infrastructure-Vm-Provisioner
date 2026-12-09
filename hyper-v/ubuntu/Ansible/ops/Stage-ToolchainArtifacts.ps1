@@ -122,7 +122,9 @@ function Get-ToolchainArrayField {
     # section does not unwrap to a scalar (and the empty case does not unroll
     # to $null) - the shape trap the no-bare-return-empty-array lint guards.
     $prop = $Config.PSObject.Properties[$Name]
-    if ($null -eq $prop -or $null -eq $prop.Value) {
+    if ($null -eq $prop `
+            -or $null -eq $prop.Value) {
+
         return , @()
     }
     return , @($prop.Value)
@@ -144,8 +146,9 @@ function Read-ToolchainDesiredState {
         [Parameter()] [string] $Suffix
     )
 
-    $havePath   = -not [string]::IsNullOrWhiteSpace($ConfigPath)
+    $havePath = -not [string]::IsNullOrWhiteSpace($ConfigPath)
     $haveSuffix = -not [string]::IsNullOrWhiteSpace($Suffix)
+
     if ($havePath -eq $haveSuffix) {
         throw (
             "Stage-ToolchainArtifacts: supply exactly one of " +
@@ -157,7 +160,10 @@ function Read-ToolchainDesiredState {
         if (-not (Test-Path -LiteralPath $ConfigPath)) {
             throw "Stage-ToolchainArtifacts: config file '$ConfigPath' not found."
         }
-        return (Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json)
+        return (Get-Content `
+            -LiteralPath $ConfigPath `
+            -Raw |
+            ConvertFrom-Json)
     }
 
     # Vault path. Read the per-VM VmProvisionerConfig through its own single
@@ -194,8 +200,14 @@ function Save-VerifiedArtifact {
     # matches the bytes on disk. Reuses the verified copy instead of paying
     # the download again, matching the reconciler's lockfile-authoritative
     # reuse.
-    if ((Test-Path -LiteralPath $lockPath) -and (Test-Path -LiteralPath $Destination)) {
-        $onDisk = (Get-FileHash -LiteralPath $Destination -Algorithm $Algorithm).Hash
+    if ((Test-Path -LiteralPath $lockPath) `
+            -and (Test-Path -LiteralPath $Destination)) {
+
+        $onDisk = (Get-FileHash `
+            -LiteralPath $Destination `
+            -Algorithm $Algorithm).
+            Hash
+
         if ($onDisk -ieq $ExpectedHashHex) {
             [Console]::Error.WriteLine("  Cache hit: $Destination")
             return
@@ -203,13 +215,25 @@ function Save-VerifiedArtifact {
     }
 
     [Console]::Error.WriteLine("  Fetching $Url")
-    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+    Invoke-WebRequest `
+        -Uri $Url `
+        -OutFile $Destination `
+        -UseBasicParsing
 
-    $actual = (Get-FileHash -LiteralPath $Destination -Algorithm $Algorithm).Hash
+    $actual = (Get-FileHash `
+        -LiteralPath $Destination `
+        -Algorithm $Algorithm).
+        Hash
+
     if ($actual -ine $ExpectedHashHex) {
+
         # Remove the corrupt/partial file so the served directory never
         # exposes an unverified artifact and a re-run starts clean.
-        Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+        Remove-Item `
+            -LiteralPath $Destination `
+            -Force `
+            -ErrorAction SilentlyContinue
+
         throw (
             "Stage-ToolchainArtifacts: checksum mismatch for '$Destination'. " +
             "Upstream advertised '$ExpectedHashHex' but the download from " +
@@ -219,11 +243,16 @@ function Save-VerifiedArtifact {
 
     # Pin only after a clean verify, so an aborted run leaves no stale lock.
     [pscustomobject]@{
-        resolvedVersion = $ResolvedVersion
-        checksum        = $ExpectedHashHex
-        algorithm       = $Algorithm
-        sourceUrl       = $Url
-    } | ConvertTo-Json | Set-Content -LiteralPath $lockPath -Encoding UTF8
+            resolvedVersion = $ResolvedVersion
+            checksum = $ExpectedHashHex
+            algorithm = $Algorithm
+            sourceUrl = $Url
+        } |
+        ConvertTo-Json |
+        Set-Content `
+            -LiteralPath $lockPath `
+            -Encoding UTF8
+
     [Console]::Error.WriteLine("  Staged + pinned: $Destination")
 }
 
@@ -241,15 +270,21 @@ function Resolve-NugetPackageHash {
         [Parameter(Mandatory)] [string] $Version
     )
 
-    $idLower   = $Id.ToLowerInvariant()
+    $idLower = $Id.ToLowerInvariant()
     $sourceUrl = "https://www.nuget.org/api/v2/package/$Id/$Version"
 
     $registrationUrl =
         "https://api.nuget.org/v3/registration5-semver1/$idLower/$Version.json"
-    $registration = Invoke-RestMethod -Uri $registrationUrl -UseBasicParsing
+
+    $registration = Invoke-RestMethod `
+        -Uri $registrationUrl `
+        -UseBasicParsing
 
     $catalogProp = $registration.PSObject.Properties['catalogEntry']
-    $catalogUrl  = if ($catalogProp) { [string]$catalogProp.Value } else { $null }
+    $catalogUrl = $catalogProp `
+        ? [string]$catalogProp.Value `
+        : $null
+
     if ([string]::IsNullOrEmpty($catalogUrl)) {
         throw (
             "Stage-ToolchainArtifacts: registration for '$Id@$Version' at " +
@@ -257,12 +292,24 @@ function Resolve-NugetPackageHash {
         )
     }
 
-    $catalog  = Invoke-RestMethod -Uri $catalogUrl -UseBasicParsing
+    $catalog = Invoke-RestMethod `
+        -Uri $catalogUrl `
+        -UseBasicParsing
+
     $hashProp = $catalog.PSObject.Properties['packageHash']
     $algoProp = $catalog.PSObject.Properties['packageHashAlgorithm']
-    $hash64   = if ($hashProp) { [string]$hashProp.Value } else { $null }
-    $algo     = if ($algoProp) { [string]$algoProp.Value } else { $null }
-    if ([string]::IsNullOrEmpty($hash64) -or [string]::IsNullOrEmpty($algo)) {
+
+    $hash64 = $hashProp `
+        ? [string]$hashProp.Value `
+        : $null
+
+    $algo = $algoProp `
+        ? [string]$algoProp.Value `
+        : $null
+
+    if ([string]::IsNullOrEmpty($hash64) `
+            -or [string]::IsNullOrEmpty($algo)) {
+
         throw (
             "Stage-ToolchainArtifacts: catalog entry for '$Id@$Version' at " +
             "'$catalogUrl' is missing packageHash / packageHashAlgorithm."
@@ -276,7 +323,7 @@ function Resolve-NugetPackageHash {
     }
 
     return [pscustomobject]@{
-        HashHex   = (ConvertFrom-NugetHashBase64 -Base64 $hash64)
+        HashHex = (ConvertFrom-NugetHashBase64 -Base64 $hash64)
         SourceUrl = $sourceUrl
     }
 }
@@ -311,7 +358,7 @@ function Resolve-NugetPackageHash {
 #   false negative that costs the staging run, never a wrong answer.
 #
 #   WHY A MISSING MODULE DOES NOT FAIL THE RUN. The floor
-#   (Infrastructure.Network.Windows 1.5.0) not being installed says nothing
+#   (Infrastructure.Network.Windows 1.6.0) not being installed says nothing
 #   about the relay. Treating it as a fault would let a dependency gap take
 #   toolchain provisioning down - the tooling failing closed over itself
 #   rather than over the estate. It warns and proceeds; the bridge still gates
@@ -328,17 +375,20 @@ function Assert-RouterRelayForStaging {
     )
 
     try {
-        # 1.5.0, not 1.4.0: below it a REFUSED connect - nothing listening, the
-        # commonest failure this check exists to report - surfaced as a generic
-        # .NET error instead of the re-lay instruction, so the verdict shown to
-        # the operator here could not be trusted.
-        Import-Module Infrastructure.Network.Windows -MinimumVersion 1.5.0 `
+        # 1.6.0: below it the probe never reads the relay's firewall rule, so
+        # a relay WSL cannot reach passes here and the playbook fails as
+        # UNREACHABLE anyway. Below 1.5.0 a REFUSED connect - the commonest
+        # failure this check exists to report - surfaced as a generic .NET
+        # error instead of the re-lay instruction.
+        Import-Module `
+            Infrastructure.Network.Windows `
+            -MinimumVersion 1.6.0 `
             -ErrorAction Stop
     }
     catch {
         [Console]::Error.WriteLine(
             "  WARN: cannot check the router SSH relay - " +
-            "Infrastructure.Network.Windows 1.5.0+ is unavailable. This is no " +
+            "Infrastructure.Network.Windows 1.6.0+ is unavailable. This is no " +
             "verdict on the relay; staging proceeds and the bridge still " +
             "asserts the hop before dispatch.")
         return
@@ -346,7 +396,9 @@ function Assert-RouterRelayForStaging {
 
     $rules = @(Get-NetshPortProxyRules |
         Where-Object { $_.ListenPort -eq $ListenPort })
+
     if ($rules.Count -eq 0) {
+
         [Console]::Error.WriteLine(
             "  No SSH relay configured on port ${ListenPort}; this estate does " +
             "not route through a router jump. Skipping the relay check.")
@@ -384,19 +436,24 @@ function Invoke-ToolchainStaging {
     if ([string]::IsNullOrWhiteSpace($ResolvedConfigOut)) {
         $ResolvedConfigOut = Join-Path $StagingDirectory 'resolved-toolchains.json'
     }
-    $null = New-Item -ItemType Directory -Path $StagingDirectory -Force
+    $null = New-Item `
+        -ItemType Directory `
+        -Path $StagingDirectory `
+        -Force
 
-    $desiredByHost = Read-ToolchainDesiredState -ConfigPath $ConfigPath -Suffix $Suffix
+    $desiredByHost = Read-ToolchainDesiredState `
+        -ConfigPath $ConfigPath `
+        -Suffix $Suffix
 
     # Resolve each host's loose pins to concrete builds, staging + verifying
     # each UNIQUE artifact once. The caches memoize across hosts so a JDK / SDK
     # / tool shared by several VMs is resolved, downloaded, and checksum-checked
     # a single time (Save-VerifiedArtifact is itself idempotent via its
     # lockfile, but the caches also skip the redundant upstream metadata fetch).
-    $jdkCache  = @{}   # loose pin         -> concrete jdk version
-    $sdkCache  = @{}   # "channel|version" -> { channel, concrete version }
-    $toolCache = @{}   # "id|version"      -> { id, version }
-    $pwshCache = @{}   # loose pin         -> concrete PowerShell version
+    $jdkCache = @{} # loose pin -> concrete jdk version
+    $sdkCache = @{} # "channel|version" -> { channel, concrete version }
+    $toolCache = @{} # "id|version" -> { id, version }
+    $pwshCache = @{} # loose pin -> concrete PowerShell version
 
     # Per-host concrete map. The playbook looks each host up by
     # inventory_hostname; a host absent here installs nothing.
@@ -406,25 +463,35 @@ function Invoke-ToolchainStaging {
     # StrictMode, member-enumerating .Name off an EMPTY object - a fleet with no
     # toolchains - throws "property 'Name' cannot be found".
     foreach ($hostProp in $desiredByHost.PSObject.Properties) {
+
         $vmName = $hostProp.Name
-        $cfg    = $hostProp.Value
+        $cfg = $hostProp.Value
 
-        $hostJdk   = @()
-        $hostSdk   = @()
+        $hostJdk = @()
+        $hostSdk = @()
         $hostTools = @()
-        $hostPwsh  = @()
+        $hostPwsh = @()
 
-        foreach ($pin in (Get-ToolchainArrayField -Config $cfg -Name 'jdk_versions')) {
+        foreach ($pin in (Get-ToolchainArrayField `
+                -Config $cfg `
+                -Name 'jdk_versions')) {
+
             $key = [string]$pin
             if (-not $jdkCache.ContainsKey($key)) {
+
                 [Console]::Error.WriteLine("Resolving JDK '$key' ...")
-                $r = Resolve-AdoptiumRelease -Vendor 'temurin' -Version $key
+
+                $r = Resolve-AdoptiumRelease `
+                    -Vendor 'temurin' `
+                    -Version $key
+
                 Save-VerifiedArtifact `
-                    -Url             $r.DownloadUrl `
-                    -Destination     (Join-Path $StagingDirectory $r.ArchiveName) `
+                    -Url $r.DownloadUrl `
+                    -Destination (Join-Path $StagingDirectory $r.ArchiveName) `
                     -ExpectedHashHex $r.Sha256 `
-                    -Algorithm       'SHA256' `
+                    -Algorithm 'SHA256' `
                     -ResolvedVersion $r.ResolvedVersion
+
                 # The role accepts a full "21.0.5+11" pin and re-resolves it to
                 # this exact build, so the concrete resolved version IS the pin.
                 $jdkCache[$key] = $r.ResolvedVersion
@@ -432,22 +499,33 @@ function Invoke-ToolchainStaging {
             $hostJdk += $jdkCache[$key]
         }
 
-        foreach ($entry in (Get-ToolchainArrayField -Config $cfg -Name 'dotnet_sdk_versions')) {
+        foreach ($entry in (Get-ToolchainArrayField `
+                -Config $cfg `
+                -Name 'dotnet_sdk_versions')) {
+
             $channel = [string]$entry.channel
             $version = [string]$entry.version
             $key = "$channel|$version"
+
             if (-not $sdkCache.ContainsKey($key)) {
+
                 [Console]::Error.WriteLine("Resolving .NET SDK '$channel' / '$version' ...")
-                $r = Resolve-DotnetSdkRelease -Channel $channel -RequestedVersion $version
+
+                $r = Resolve-DotnetSdkRelease `
+                    -Channel $channel `
+                    -RequestedVersion $version
+
                 # The .NET file name is the download URL's leaf, exactly the
                 # archive the dotnet_sdk role re-derives and pulls by.
                 $archive = Split-Path -Leaf $r.DownloadUrl
+
                 Save-VerifiedArtifact `
-                    -Url             $r.DownloadUrl `
-                    -Destination     (Join-Path $StagingDirectory $archive) `
+                    -Url $r.DownloadUrl `
+                    -Destination (Join-Path $StagingDirectory $archive) `
                     -ExpectedHashHex $r.Sha512 `
-                    -Algorithm       'SHA512' `
+                    -Algorithm 'SHA512' `
                     -ResolvedVersion $r.ResolvedVersion
+
                 # Pin the channel's resolved SDK to its exact version so the
                 # role's re-resolve is deterministic.
                 $sdkCache[$key] = [pscustomobject]@{
@@ -458,22 +536,35 @@ function Invoke-ToolchainStaging {
             $hostSdk += $sdkCache[$key]
         }
 
-        foreach ($tool in (Get-ToolchainArrayField -Config $cfg -Name 'dotnet_tools_tools')) {
-            $id      = [string]$tool.id
+        foreach ($tool in (Get-ToolchainArrayField `
+                -Config $cfg `
+                -Name 'dotnet_tools_tools')) {
+
+            $id = [string]$tool.id
             $version = [string]$tool.version
             $key = "$id|$version"
+
             if (-not $toolCache.ContainsKey($key)) {
+
                 [Console]::Error.WriteLine("Resolving .NET tool '$id@$version' ...")
-                $meta    = Resolve-NugetPackageHash -Id $id -Version $version
+
+                $meta = Resolve-NugetPackageHash `
+                    -Id $id `
+                    -Version $version
+
                 $archive = "dotnet-tool-$id-$version.nupkg"
+
                 Save-VerifiedArtifact `
-                    -Url             $meta.SourceUrl `
-                    -Destination     (Join-Path $StagingDirectory $archive) `
+                    -Url $meta.SourceUrl `
+                    -Destination (Join-Path $StagingDirectory $archive) `
                     -ExpectedHashHex $meta.HashHex `
-                    -Algorithm       'SHA512' `
+                    -Algorithm 'SHA512' `
                     -ResolvedVersion $version
+
                 # Tool pins are already exact (id + exact NuGet version).
-                $toolCache[$key] = [pscustomobject]@{ id = $id; version = $version }
+                $toolCache[$key] = [pscustomobject]@{
+                    id = $id
+                    version = $version }
             }
             $hostTools += $toolCache[$key]
         }
@@ -484,17 +575,25 @@ function Invoke-ToolchainStaging {
         # loose pin reaching the target would compose a name that does not
         # exist. Resolving here is what turns '7.6' into the '7.6.4' the
         # staged tarball is actually named after.
-        foreach ($pin in (Get-ToolchainArrayField -Config $cfg -Name 'powershell_versions')) {
+        foreach ($pin in (Get-ToolchainArrayField `
+                -Config $cfg `
+                -Name 'powershell_versions')) {
+
             $key = [string]$pin
             if (-not $pwshCache.ContainsKey($key)) {
+
                 [Console]::Error.WriteLine("Resolving PowerShell '$key' ...")
-                $r = Resolve-PowerShellRelease -Version $key
+
+                $r = Resolve-PowerShellRelease `
+                    -Version $key
+
                 Save-VerifiedArtifact `
-                    -Url             $r.DownloadUrl `
-                    -Destination     (Join-Path $StagingDirectory $r.ArchiveName) `
+                    -Url $r.DownloadUrl `
+                    -Destination (Join-Path $StagingDirectory $r.ArchiveName) `
                     -ExpectedHashHex $r.Sha256 `
-                    -Algorithm       'SHA256' `
+                    -Algorithm 'SHA256' `
                     -ResolvedVersion $r.ResolvedVersion
+
                 $pwshCache[$key] = $r.ResolvedVersion
             }
             $hostPwsh += $pwshCache[$key]
@@ -502,9 +601,9 @@ function Invoke-ToolchainStaging {
 
         # @() casts keep single-element results as JSON arrays.
         $resolvedByHost[$vmName] = [pscustomobject]@{
-            jdk_versions        = @($hostJdk)
+            jdk_versions = @($hostJdk)
             dotnet_sdk_versions = @($hostSdk)
-            dotnet_tools_tools  = @($hostTools)
+            dotnet_tools_tools = @($hostTools)
             powershell_versions = @($hostPwsh)
         }
     }
@@ -516,19 +615,27 @@ function Invoke-ToolchainStaging {
     $resolved = [pscustomobject]@{
         toolchains_resolved_by_host = [pscustomobject]$resolvedByHost
     }
+
     $resolvedJson = $resolved | ConvertTo-Json -Depth 8
-    Set-Content -LiteralPath $ResolvedConfigOut -Value $resolvedJson -Encoding UTF8
+
+    Set-Content `
+        -LiteralPath $ResolvedConfigOut `
+        -Value $resolvedJson `
+        -Encoding UTF8
 
     # A stable descriptor of exactly what was staged. The file server contract
     # requires a non-empty version string; the toolchain roles pull by archive
     # name and never read it, so a digest of the pinned set is the honest value
     # (it changes only when the staged resolution changes).
     $digestBytes = [System.Text.Encoding]::UTF8.GetBytes($resolvedJson)
-    $sha         = [System.Security.Cryptography.SHA256]::Create()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+
     try {
         $stagingVersion =
             ([System.BitConverter]::ToString($sha.ComputeHash($digestBytes)) `
-                -replace '-', '').Substring(0, 12).ToLowerInvariant()
+                    -replace '-', '').
+                Substring(0, 12).
+                ToLowerInvariant()
     }
     finally {
         $sha.Dispose()
@@ -545,10 +652,11 @@ function Invoke-ToolchainStaging {
 # load time) so a dot-source pulls in no modules; the reused resolvers call
 # its retry helper on the live metadata path.
 if ($MyInvocation.InvocationName -ne '.') {
+
     Import-Module Common.PowerShell -ErrorAction Stop
     Invoke-ToolchainStaging `
-        -ConfigPath        $ToolchainsConfigPath `
-        -Suffix            $SecretSuffix `
-        -StagingDirectory  $StagingDir `
+        -ConfigPath $ToolchainsConfigPath `
+        -Suffix $SecretSuffix `
+        -StagingDirectory $StagingDir `
         -ResolvedConfigOut $ResolvedConfigPath
 }

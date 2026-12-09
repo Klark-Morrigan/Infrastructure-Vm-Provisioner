@@ -27,7 +27,8 @@
 #     - /etc/nftables.conf            : MASQUERADE on ext0 (outbound
 #         egress) and a FORWARD chain that lets priv0 -> ext0 establish
 #         new connections while only allowing ext0 -> priv0 for already-
-#         established / related traffic. Loaded by nftables.service.
+#         established / related traffic. INPUT drops by default: on ext0
+#         only the management host reaches SSH. Loaded by nftables.service.
 #     - /etc/dnsmasq.d/router.conf    : dnsmasq bound to the private NIC
 #         IP, no-resolv so it doesn't trip over systemd-resolved on the
 #         router itself, with the VM's upstream DNS server as the
@@ -90,7 +91,10 @@ function Invoke-RouterSeedIsoGeneration {
     )
 
     Write-Host ""
-    Write-Host "--- Router cloud-init ISO: $($Vm.vmName) ---" -ForegroundColor Cyan
+
+    Write-Host `
+        "--- Router cloud-init ISO: $($Vm.vmName) ---" `
+        -ForegroundColor Cyan
 
     Initialize-SeedConfigDirectory -Path $Vm.vmConfigPath
 
@@ -100,13 +104,27 @@ function Invoke-RouterSeedIsoGeneration {
     # for why deterministic-from-vmName rather than letting Hyper-V auto-
     # assign.
     # ------------------------------------------------------------------
-    $extMac  = Get-RouterNicStaticMac -VmName $Vm.vmName -Role 'external'
-    $privMac = Get-RouterNicStaticMac -VmName $Vm.vmName -Role 'private'
+    $extMac = Get-RouterNicStaticMac `
+        -VmName $Vm.vmName `
+        -Role 'external'
 
-    Add-Member -InputObject $Vm -MemberType NoteProperty `
-               -Name '_externalMac' -Value $extMac.HyperV -Force
-    Add-Member -InputObject $Vm -MemberType NoteProperty `
-               -Name '_privateMac'  -Value $privMac.HyperV -Force
+    $privMac = Get-RouterNicStaticMac `
+        -VmName $Vm.vmName `
+        -Role 'private'
+
+    Add-Member `
+        -InputObject $Vm `
+        -MemberType NoteProperty `
+        -Name '_externalMac' `
+        -Value $extMac.HyperV `
+        -Force
+
+    Add-Member `
+        -InputObject $Vm `
+        -MemberType NoteProperty `
+        -Name '_privateMac' `
+        -Value $privMac.HyperV `
+        -Force
 
     $metaData = New-CloudInitMetaData -VmName $Vm.vmName
 
@@ -150,13 +168,13 @@ function Invoke-RouterSeedIsoGeneration {
     }
     else {
         $extEntry = New-StaticNetplanYaml `
-            -Key        'ext0' `
+            -Key 'ext0' `
             -MacAddress $extMac.Netplan `
-            -SetName    'ext0' `
-            -IpAddress  $Vm.ipAddress `
+            -SetName 'ext0' `
+            -IpAddress $Vm.ipAddress `
             -SubnetMask $Vm.subnetMask `
-            -Gateway    $Vm.gateway `
-            -Dns        $Vm.dns `
+            -Gateway $Vm.gateway `
+            -Dns $Vm.dns `
             -NoWrapper
     }
 
@@ -169,10 +187,10 @@ function Invoke-RouterSeedIsoGeneration {
     # wait-for-SSH. ext0 stays required (no -Optional) so the upstream link
     # must be up before the runcmd apt work runs.
     $privEntry = New-StaticNetplanYaml `
-        -Key        'priv0' `
+        -Key 'priv0' `
         -MacAddress $privMac.Netplan `
-        -SetName    'priv0' `
-        -IpAddress  $Vm.privateIpAddress `
+        -SetName 'priv0' `
+        -IpAddress $Vm.privateIpAddress `
         -SubnetMask $Vm.subnetMask `
         -Optional `
         -NoWrapper
@@ -189,17 +207,43 @@ $privEntry
     # nftables ruleset. Static interface names (ext0 / priv0) are stable
     # because the netplan above pins them via set-name. Policy on FORWARD
     # is drop so anything that is not in the two explicit accept rules
-    # is rejected; policy on INPUT/OUTPUT is accept because the router's
-    # own traffic is not the concern of this feature.
+    # is rejected; policy on OUTPUT is accept because what the router
+    # itself sends is not the concern of this feature.
+    #
+    # INPUT is drop. The router's sshd takes password logins, and the host
+    # forwards between its Wi-Fi and the upstream switch (ICS needs that),
+    # so a device on a network the host joins may be able to reach ext0.
+    # On ext0 the router therefore accepts SSH and ping only from the
+    # management host, which on the Internal+ICS topology is the gateway:
+    # the provisioner and the controller's relay both connect from that
+    # address. A device elsewhere cannot fake it and finish a TCP
+    # handshake, because the router's replies go to the real host.
+    #
+    # priv0 stays open: the workloads behind it use the router as their
+    # gateway and resolver. ICMPv6 stays open on ext0 for neighbour
+    # discovery, which only reaches the link itself.
+    #
+    # Under externalDhcp there is no configured gateway to name, so SSH
+    # and ping stay open to any source on ext0.
     # ------------------------------------------------------------------
-    $nftablesConf = @'
+    $managementSource = $externalDhcp `
+        ? '' `
+        : "ip saddr $($Vm.gateway) "
+
+    $nftablesConf = @"
 #!/usr/sbin/nft -f
 
 flush ruleset
 
 table inet filter {
     chain input {
-        type filter hook input priority filter; policy accept;
+        type filter hook input priority filter; policy drop;
+        ct state established,related accept
+        iifname "lo" accept
+        iifname "priv0" accept
+        iifname "ext0" ${managementSource}tcp dport 22 accept
+        iifname "ext0" ${managementSource}icmp type echo-request accept
+        iifname "ext0" meta l4proto ipv6-icmp accept
     }
     chain forward {
         type filter hook forward priority filter; policy drop;
@@ -217,7 +261,7 @@ table ip nat {
         oifname "ext0" masquerade
     }
 }
-'@
+"@
 
     # ------------------------------------------------------------------
     # dnsmasq config. bind-interfaces restricts the listener to the
@@ -321,12 +365,15 @@ RestartSec=5
     # `timeout 120` bounds the wait so a genuinely broken DNS path fails
     # predictably instead of hanging.
     # ------------------------------------------------------------------
-    $userBlock        = New-CloudInitUserBlock -Username $Vm.username -Password $Vm.password
-    $disableEntry     = New-CloudInitDisableNetworkConfigEntry
-    $netplanIndented  = Format-CloudInitLiteralBlock -Body $netplanYaml
-    $sysctlIndented   = Format-CloudInitLiteralBlock -Body $sysctlConf
-    $nftablesIndented      = Format-CloudInitLiteralBlock -Body $nftablesConf
-    $dnsmasqIndented       = Format-CloudInitLiteralBlock -Body $dnsmasqConf
+    $userBlock = New-CloudInitUserBlock `
+        -Username $Vm.username `
+        -Password $Vm.password
+
+    $disableEntry = New-CloudInitDisableNetworkConfigEntry
+    $netplanIndented = Format-CloudInitLiteralBlock -Body $netplanYaml
+    $sysctlIndented = Format-CloudInitLiteralBlock -Body $sysctlConf
+    $nftablesIndented = Format-CloudInitLiteralBlock -Body $nftablesConf
+    $dnsmasqIndented = Format-CloudInitLiteralBlock -Body $dnsmasqConf
     $dnsmasqDropInIndented = Format-CloudInitLiteralBlock -Body $dnsmasqDropIn
 
     $userData = @"
@@ -389,8 +436,9 @@ runcmd:
     # network-config ships the same netplan so cloud-init's init-local
     # stage brings both NICs up on first boot before the config stage
     # runs apt. Identical content to /etc/netplan/99-router.yaml above.
-    Write-VmSeedIso -Vm $Vm `
-                    -MetaData      $metaData `
-                    -UserData      $userData `
-                    -NetworkConfig $netplanYaml
+    Write-VmSeedIso `
+        -Vm $Vm `
+        -MetaData $metaData `
+        -UserData $userData `
+        -NetworkConfig $netplanYaml
 }

@@ -23,10 +23,10 @@
     listen endpoint rather than the router's own IP, deliberately:
     connecting straight to the router bypasses the relay and would report
     healthy while every WSL-side consumer is broken. Being host-side
-    loopback it does not traverse the Windows Firewall, so it covers the
-    portproxy and its forwarding but not the firewall companion - a narrow
-    gap, because that rule is scoped by remote address rather than by
-    interface and so has nothing volatile to go stale against.
+    loopback, the socket probe does not traverse the Windows Firewall, so
+    the cmdlet also reads the firewall companion rule: a deleted rule
+    leaves the relay answering on the host and dead from WSL. It proves the
+    rule exists, not that WSL traffic passes it.
 
     EXIT CODES. Three, not two, so "the relay is broken" and "I could not
     look" are never confused - they call for completely different actions:
@@ -61,35 +61,49 @@
 
 [CmdletBinding()]
 param(
-    [int] $ListenPort     = 2222,
+    [int] $ListenPort = 2222,
     [int] $TimeoutSeconds = 5
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Floor 1.5.0: Test-RouterSshRelay lands in 1.4.0 alongside the Set/Remove
-# pair it verifies, but only from 1.5.0 does a refused connect - the exact
-# case this script exists to diagnose - report the re-lay instruction rather
-# than a generic .NET error. The whole output of this script is that verdict.
+# Floor 1.6.0: Test-RouterSshRelay lands in 1.4.0 alongside the Set/Remove
+# pair it verifies. From 1.5.0 a refused connect - the exact case this script
+# exists to diagnose - reports the re-lay instruction rather than a generic
+# .NET error. Only from 1.6.0 does it check the firewall rule, without which
+# a relay that WSL cannot reach reads as healthy. The whole output of this
+# script is that verdict.
 #
 # Caught rather than thrown so an absent or too-old module exits 2 (cannot
 # check) instead of the 1 a bare throw would produce, which would report a
 # missing dependency as a broken relay - and send an operator to repair
 # host networking that was never at fault.
 try {
-    Import-Module Infrastructure.Network.Windows -MinimumVersion 1.5.0 -ErrorAction Stop
+    Import-Module `
+        Infrastructure.Network.Windows `
+        -MinimumVersion 1.6.0 `
+        -ErrorAction Stop
 }
 catch {
     Write-Host ""
-    Write-Host "Cannot check the router SSH relay: Infrastructure.Network.Windows" `
+
+    Write-Host `
+        "Cannot check the router SSH relay: Infrastructure.Network.Windows" `
         -ForegroundColor Yellow
-    Write-Host "1.5.0 or later is not available. $($_.Exception.Message)" `
+
+    Write-Host `
+        "1.6.0 or later is not available. $($_.Exception.Message)" `
         -ForegroundColor Yellow
-    Write-Host "This says nothing about the relay itself - install the module" `
+
+    Write-Host `
+        "This says nothing about the relay itself - install the module" `
         -ForegroundColor Yellow
-    Write-Host "(hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1) and re-run." `
+
+    Write-Host `
+        "(hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1) and re-run." `
         -ForegroundColor Yellow
+
     exit 2
 }
 
@@ -102,26 +116,46 @@ $rules = @(Get-NetshPortProxyRules -ErrorAction SilentlyContinue |
 
 if ($rules.Count -gt 0) {
     foreach ($rule in $rules) {
-        Write-Host ("Relay configured: $($rule.ListenAddress):$($rule.ListenPort) " +
-            "-> $($rule.ConnectAddress):$($rule.ConnectPort)") -ForegroundColor Cyan
+
+        Write-Host (
+            "Relay configured: $($rule.ListenAddress):$($rule.ListenPort) " +
+            "-> $($rule.ConnectAddress):$($rule.ConnectPort)") `
+            -ForegroundColor Cyan
     }
 }
 else {
-    Write-Host "Relay configured: (no portproxy entry on port $ListenPort)" `
+    Write-Host `
+        "Relay configured: (no portproxy entry on port $ListenPort)" `
         -ForegroundColor Yellow
 }
 
-$result = Test-RouterSshRelay -ListenPort $ListenPort -TimeoutSeconds $TimeoutSeconds
+$result = Test-RouterSshRelay `
+    -ListenPort $ListenPort `
+    -TimeoutSeconds $TimeoutSeconds
 
 if ($result.Ok) {
-    Write-Host $result.Reason -ForegroundColor Green
+
+    Write-Host `
+        $result.Reason `
+        -ForegroundColor Green
+
     exit 0
 }
 
 Write-Host ""
-Write-Host "Router SSH relay FAILED at stage '$($result.Stage)'." -ForegroundColor Red
-Write-Host $result.Reason -ForegroundColor Red
+
+Write-Host `
+    "Router SSH relay FAILED at stage '$($result.Stage)'." `
+    -ForegroundColor Red
+
+Write-Host `
+    $result.Reason `
+    -ForegroundColor Red
+
 Write-Host ""
-Write-Host "Repair: .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair" `
+
+Write-Host `
+    "Repair: .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair" `
     -ForegroundColor Yellow
+
 exit 1

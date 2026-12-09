@@ -45,28 +45,39 @@ function Install-PowerShellCommonWithRetry {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [Version] $MinimumVersion,
-        [int] $MaxAttempts         = 6,
+        [int] $MaxAttempts = 6,
         [int] $InitialDelaySeconds = 10,
-        [int] $MaxDelaySeconds     = 300
+        [int] $MaxDelaySeconds = 300
     )
+
     $delay = $InitialDelaySeconds
+
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         try {
             # -ErrorAction Stop promotes PSGallery "Unable to resolve
             # package source" (a non-terminating error by default) to a
             # terminating one so the catch block can retry it.
-            Install-Module Common.PowerShell `
+            Install-Module `
+                Common.PowerShell `
                 -MinimumVersion $MinimumVersion `
-                -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+                -Scope CurrentUser `
+                -Force `
+                -AllowClobber `
+                -ErrorAction Stop
+
             return
         }
         catch {
-            if ($attempt -ge $MaxAttempts) { throw }
+            if ($attempt -ge $MaxAttempts) {
+                throw
+            }
+
             Write-Warning (
                 "Install-Module Common.PowerShell failed " +
                 "(attempt $attempt/$MaxAttempts): " +
                 "$($_.Exception.Message). Retrying in ${delay}s ..."
             )
+
             Start-Sleep -Seconds $delay
             $delay = [Math]::Min($delay * 2, $MaxDelaySeconds)
         }
@@ -74,11 +85,23 @@ function Install-PowerShellCommonWithRetry {
 }
 
 # Step 1 - NuGet provider
-$_nuget = Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue |
-    Sort-Object Version -Descending | Select-Object -First 1
-if (-not $_nuget -or $_nuget.Version -lt [Version]'2.8.5.201') {
-    Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 `
-        -Scope CurrentUser -Force -ForceBootstrap | Out-Null
+$_nuget = Get-PackageProvider `
+    -Name NuGet `
+    -ListAvailable `
+    -ErrorAction SilentlyContinue |
+    Sort-Object Version -Descending |
+    Select-Object -First 1
+
+if (-not $_nuget `
+        -or $_nuget.Version -lt [Version]'2.8.5.201') {
+
+    Install-PackageProvider `
+        -Name NuGet `
+        -MinimumVersion 2.8.5.201 `
+        -Scope CurrentUser `
+        -Force `
+        -ForceBootstrap |
+        Out-Null
 }
 
 # Step 2 - Common.PowerShell (chicken-and-egg bootstrap)
@@ -95,22 +118,41 @@ if (-not $_nuget -or $_nuget.Version -lt [Version]'2.8.5.201') {
 # imports Common.PowerShell into the session here, loading an older version
 # first would collide with those requirements; loading 9.3.0 up front keeps a
 # single compatible version live.
-$_common = Get-Module -ListAvailable -Name Common.PowerShell |
-    Sort-Object Version -Descending | Select-Object -First 1
-if (-not $_common -or $_common.Version -lt [Version]'9.3.0') {
+$_common = Get-Module `
+    -ListAvailable `
+    -Name Common.PowerShell |
+    Sort-Object Version -Descending |
+    Select-Object -First 1
+
+if (-not $_common `
+        -or $_common.Version -lt [Version]'9.3.0') {
+
     Install-PowerShellCommonWithRetry -MinimumVersion '9.3.0'
+
     # Re-query so the comparison below uses the freshly installed version.
-    $_common = Get-Module -ListAvailable -Name Common.PowerShell |
-        Sort-Object Version -Descending | Select-Object -First 1
+    $_common = Get-Module `
+        -ListAvailable `
+        -Name Common.PowerShell |
+        Sort-Object Version -Descending |
+        Select-Object -First 1
 }
+
 # Reload only when the loaded state differs from the target (multiple
 # versions live, or wrong version live). Mirrors the conditional in
 # Invoke-ModuleInstall - inlined here because the bootstrap installs
 # the very module that defines that function.
 $_loaded = @(Get-Module -Name Common.PowerShell)
-if ($_loaded.Count -ne 1 -or $_loaded[0].Version -ne $_common.Version) {
-    if ($_loaded) { $_loaded | Remove-Module -Force }
-    Import-Module Common.PowerShell -Force -ErrorAction Stop
+if ($_loaded.Count -ne 1 `
+        -or $_loaded[0].Version -ne $_common.Version) {
+
+    if ($_loaded) {
+        $_loaded | Remove-Module -Force
+    }
+
+    Import-Module `
+        Common.PowerShell `
+        -Force `
+        -ErrorAction Stop
 }
 
 # Step 3 - Everything else
@@ -133,17 +175,20 @@ Invoke-ModuleInstall -ModuleName 'Infrastructure.HyperV' -MinimumVersion '1.3.0'
 # Infrastructure.Wsl via its RequiredModules manifest entry, so
 # Invoke-WslShell becomes available without an explicit install
 # call here.
-# Floor 1.5.0: every preflight FAIL an operator acts on comes from this
-# module, and below 1.5.0 two of them misdirect - Test-RouterSshRelay
-# reported a refused connect as a generic .NET error instead of the
-# re-lay instruction, and the ICS-proxy verdict described its fix in
-# prose rather than shipping the commands. An agent installed below this
-# floor still runs; it just sends whoever reads the output to the wrong
-# place. Subsumes the 1.3.0 floor (Get-WirelessNetAdapter, which the
-# preflight + its manual wrapper use to resolve the Wi-Fi adapter), the
-# 1.1.0 floor (Get-IcsDnsFailureDiagnostics) and the 0.6.0 floor
-# (Set-RouterSshPortProxyFirewall's reboot-stable WSL-NAT-range scoping).
-Invoke-ModuleInstall -ModuleName 'Infrastructure.Network.Windows' -MinimumVersion '1.5.0'
+# Floor 1.6.0: below it Test-RouterSshRelay never reads the relay's
+# firewall rule, so a deleted rule reads as a healthy relay while every
+# WSL client is dropped - a green readiness check before an UNREACHABLE.
+# 1.6.0 also stops Remove-RouterSshRelay deleting the rule another
+# router's relay on the same port still needs. Subsumes the 1.5.0 floor
+# (two preflight FAILs that misdirected: Test-RouterSshRelay reported a
+# refused connect as a generic .NET error instead of the re-lay
+# instruction, and the ICS-proxy verdict described its fix in prose rather
+# than shipping the commands), the 1.3.0 floor (Get-WirelessNetAdapter,
+# which the preflight + its manual wrapper use to resolve the Wi-Fi
+# adapter), the 1.1.0 floor (Get-IcsDnsFailureDiagnostics) and the 0.6.0
+# floor (Set-RouterSshPortProxyFirewall's reboot-stable WSL-NAT-range
+# scoping).
+Invoke-ModuleInstall -ModuleName 'Infrastructure.Network.Windows' -MinimumVersion '1.6.0'
 
 # Infrastructure.Wsl provides Invoke-WslShell (used by
 # Test-WslRouterReachability) and Assert-Wsl2Ready / Assert-WslHasBash

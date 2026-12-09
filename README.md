@@ -814,10 +814,12 @@ and kernel-naming changes:
 - `/etc/netplan/99-router.yaml` — both NICs, match-by-MAC, with
   `set-name: ext0 / priv0`.
 - `/etc/sysctl.d/99-router.conf` — `net.ipv4.ip_forward = 1`.
-- `/etc/nftables.conf` — `inet filter forward` chain allowing
-  `priv0 -> ext0` (new connections) and `ext0 -> priv0`
-  (established/related only), plus `ip nat postrouting` with
-  `oifname "ext0" masquerade`.
+- `/etc/nftables.conf` — `inet filter forward` chain allowing `priv0 -> ext0` (new connections) and `ext0 -> priv0` (established/related only),
+  plus `ip nat postrouting` with `oifname "ext0" masquerade`.
+  The `input` chain drops by default.
+  On `ext0` it admits SSH and ping only from the management host (the configured `gateway`, which is the ICS host),
+  because the router's sshd takes password logins and the host forwards between its Wi-Fi and this switch.
+  `priv0` stays open to the workloads behind it.
 - `/etc/dnsmasq.d/router.conf` — dnsmasq bound to `priv0` and the
   configured `privateIpAddress`, `no-resolv`, upstream resolver =
   the VM's own `dns`.
@@ -1265,14 +1267,12 @@ should not take provisioning down; an absent portproxy skips the probe
 entirely, since a direct/standalone estate lays no relay. Only a probe
 that ran and reported a fault stops the run.
 
-**Scope.** The probe targets the host-side listen endpoint rather than
-the router's own IP, deliberately: connecting straight to the router
-bypasses the relay and would report healthy while every WSL-side consumer
-is broken. Being host-side loopback it does not traverse the Windows
-Firewall, so it covers the portproxy and its forwarding but not the
-firewall companion — a narrow gap, because that rule is scoped by remote
-address rather than by interface and so has nothing volatile to go stale
-against.
+**Scope.** The probe targets the host-side listen endpoint rather than the router's own IP, deliberately:
+connecting straight to the router bypasses the relay and would report healthy while every WSL-side consumer is broken.
+Being host-side loopback, the socket probe does not traverse the Windows Firewall.
+So the cmdlet also reads the firewall companion rule and fails at stage `Firewall` when it is missing or disabled:
+a deleted rule leaves the relay answering on the host and dead from WSL.
+It proves the rule exists, not that WSL traffic passes it.
 
 ## Get-VmRuntimeDiag.ps1
 
@@ -2260,7 +2260,7 @@ Infrastructure-VM-Provisioner/
 |     |  |  |  |- Invoke-VmPostProvisioning.ps1    # Per-VM transport orchestrator (file server + SSH + cloud-init wait), dispatches steps; throws fatally on cloud-init non-zero exit with a pointer at the diagnostics folder
 |     |  |  |  |- Wait-CloudInitFinished.ps1       # Polls 'cloud-init status' over SSH; streams a dot per poll (line-wraps every 60), returns elapsed/budget/status so the caller stamps a summary line. 600s wall-clock cap.
 |     |  |  |  |- Invoke-VmFilesDispatch.ps1       # Single-vs-bulk router for the 'files' step entries (presence of 'pattern' = bulk). Owns the operator-visible "[files] processing N entry(s)" cadence and the JSON-order contract.
-|     |  |  |  |- Assert-RouterReady.ps1           # Strict post-cloud-init check of a router VM's full state: IPv4 forwarding, nftables + dnsmasq active, MASQUERADE/FORWARD nft rules, priv0 carries the private IP. Fail-fast at provision time.
+|     |  |  |  |- Assert-RouterReady.ps1           # Strict post-cloud-init check of a router VM's full state: IPv4 forwarding, nftables + dnsmasq active, MASQUERADE/FORWARD nft rules, INPUT drops by default and admits SSH on ext0, priv0 carries the private IP. Fail-fast at provision time.
 |     |  |  |  |- Invoke-CloudInitDiagnostics.ps1  # Captures cloud-init-output.log + cloud-init.log + netplan + reachability into <vhdPath>/diagnostics/<vmName>/<timestamp>/ alongside console.log. Fires on every post-provisioning run, not just failures.
 |     |  |  |  |- Invoke-SerialConsoleCapture.ps1  # Mirrors the VM's serial console to console.log during VM-creation wait.
 |     |  |  |  |- New-DiagnosticSshClientWrapper.ps1 # Wraps the real SshClient with a tee-to-file logger covering the whole post-provisioning phase (writes ssh.log next to console.log).
