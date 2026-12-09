@@ -15,6 +15,9 @@ BeforeAll {
     . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\New-CloudInitDisableNetworkConfigEntry.ps1"
     . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\Format-CloudInitLiteralBlock.ps1"
     . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\Write-VmSeedIso.ps1"
+    . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\Get-RouterManagementAddress.ps1"
+    . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\New-RouterDnsmasqConf.ps1"
+    . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\New-RouterNftablesConf.ps1"
     . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\up\seed\Invoke-RouterSeedIsoGeneration.ps1"
 
     # Standard router VM definition - STATIC ext0 (externalDhcp=$false).
@@ -73,12 +76,15 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'creates vmConfigPath directory when it does not exist' {
 
+            # ARRANGE
             Mock Test-Path { $false }
             Mock New-Item {}
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-Item `
                 -Times 1 `
                 -Exactly `
@@ -90,12 +96,15 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'does not create vmConfigPath when it already exists' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-Item {}
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-Item `
                 -Times 0
         }
@@ -110,42 +119,56 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'sets _externalMac on the VM object' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
             $vm = New-RouterTestVm
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm $vm
+            $actualExternalMac = $vm._externalMac
 
-            $vm._externalMac | Should -Match '^[0-9a-f]{12}$'
+            # ASSERT
+            $actualExternalMac | Should -Match '^[0-9a-f]{12}$'
         }
 
         It 'sets _privateMac on the VM object' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
             $vm = New-RouterTestVm
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm $vm
+            $actualPrivateMac = $vm._privateMac
 
-            $vm._privateMac | Should -Match '^[0-9a-f]{12}$'
+            # ASSERT
+            $actualPrivateMac | Should -Match '^[0-9a-f]{12}$'
         }
 
         It 'sets _externalMac and _privateMac to different values' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
             $vm = New-RouterTestVm
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm $vm
+            $actualExternalMac = $vm._externalMac
+            $actualPrivateMac = $vm._privateMac
 
-            $vm._externalMac | Should -Not -Be $vm._privateMac
+            # ASSERT
+            $actualExternalMac | Should -Not -Be $actualPrivateMac
         }
 
+        # Regression guard: if anyone replaces the MAC source with a
+        # non-deterministic generator, the seed and the VM-creation
+        # step will silently disagree.
         It 'matches the deterministic helper output' {
 
-            # Regression guard: if anyone replaces the MAC source with a
-            # non-deterministic generator, the seed and the VM-creation
-            # step will silently disagree.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
             $vm = New-RouterTestVm
@@ -158,10 +181,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 -VmName 'router-prod' `
                 -Role 'private'
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm $vm
+            $actualExternalMac = $vm._externalMac
+            $actualPrivateMac = $vm._privateMac
 
-            $vm._externalMac | Should -Be $expectedExt.HyperV
-            $vm._privateMac | Should -Be $expectedPriv.HyperV
+            # ASSERT
+            $actualExternalMac | Should -Be $expectedExt.HyperV
+            $actualPrivateMac | Should -Be $expectedPriv.HyperV
         }
     }
 
@@ -171,11 +198,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'sets instance-id to vmName' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['meta-data'] -match 'instance-id: router-prod'
@@ -184,11 +214,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'sets local-hostname to vmName' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['meta-data'] -match 'local-hostname: router-prod'
@@ -209,11 +242,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'does not declare a top-level packages: block' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     # Multiline / case-sensitive: a literal `packages:`
@@ -224,11 +260,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'installs nftables and dnsmasq via apt-get in runcmd, after netplan apply' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     # netplan apply must precede apt-get install so the
@@ -238,18 +277,21 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 }
         }
 
+        # After restarting systemd-resolved to adopt netplan's link DNS,
+        # still gate on a resolver actually answering before firing apt
+        # (the restart fixes stale link config; this loop, flushing the
+        # cache each iteration, fixes a stale/negative cache). timeout
+        # 120 bounds the wait.
         It 'polls DNS readiness with a bounded timeout before apt-get update' {
 
-            # After restarting systemd-resolved to adopt netplan's link DNS,
-            # still gate on a resolver actually answering before firing apt
-            # (the restart fixes stale link config; this loop, flushing the
-            # cache each iteration, fixes a stale/negative cache). timeout
-            # 120 bounds the wait.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -259,11 +301,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'wraps apt-get install with DEBIAN_FRONTEND=noninteractive to suppress prompts' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match 'DEBIAN_FRONTEND=noninteractive apt-get install'
@@ -277,11 +322,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'writes /etc/sysctl.d/99-router.conf enabling IPv4 forwarding' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -300,6 +348,7 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'embeds the exact fixture content under /etc/nftables.conf' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
@@ -310,8 +359,10 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
             $expectedIndented = ($expected -split "`n" |
                 ForEach-Object { "      $_" }) -join "`n"
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $userData = $Files['user-data'] -replace "`r`n", "`n"
@@ -342,16 +393,19 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
             $actualUserData | Should -Not -Match 'ip saddr'
         }
 
+        # 0755 because /etc/nftables.conf has a shebang and is
+        # executable by convention; nftables.service still loads it
+        # via `nft -f /etc/nftables.conf`.
         It 'writes the nftables file with mode 0755' {
 
-            # 0755 because /etc/nftables.conf has a shebang and is
-            # executable by convention; nftables.service still loads it
-            # via `nft -f /etc/nftables.conf`.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -366,6 +420,7 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'embeds the exact fixture content under /etc/dnsmasq.d/router.conf' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
@@ -376,8 +431,10 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
             $expectedIndented = ($expected -split "`n" |
                 ForEach-Object { "      $_" }) -join "`n"
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $userData = $Files['user-data'] -replace "`r`n", "`n"
@@ -399,11 +456,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'writes /etc/systemd/system/dnsmasq.service.d/10-wait-network.conf' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -413,11 +473,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'orders dnsmasq after systemd-networkd-wait-online via the drop-in' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match 'After=systemd-networkd-wait-online\.service'
@@ -426,27 +489,33 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'declares Restart=on-failure in the drop-in' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match 'Restart=on-failure'
                 }
         }
 
+        # daemon-reload must come BEFORE enable --now dnsmasq, so
+        # systemd picks up the drop-in at first-start time. After
+        # nftables.enable is fine - nftables has no drop-in.
         It 'runs systemctl daemon-reload between nftables and dnsmasq enable steps' {
 
-            # daemon-reload must come BEFORE enable --now dnsmasq, so
-            # systemd picks up the drop-in at first-start time. After
-            # nftables.enable is fine - nftables has no drop-in.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -461,11 +530,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'writes /etc/netplan/99-router.yaml with mode 0600' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -473,21 +545,24 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 }
         }
 
+        # The Azure cloud image ships an ephemeral-NIC netplan
+        # entry that turns on dhcp4 for every hv_netvsc NIC not
+        # named eth0. After our set-name renames the router's
+        # NICs to ext0 / priv0 that match wildcard catches both
+        # and fights our static config. The seed's write_files
+        # overwrites the Azure file with an empty-but-valid
+        # netplan v2 document so the merged config has no DHCP
+        # fallback racing the static addresses.
         It 'neutralises the Azure base-image /etc/netplan/90-hotplug-azure.yaml' {
 
-            # The Azure cloud image ships an ephemeral-NIC netplan
-            # entry that turns on dhcp4 for every hv_netvsc NIC not
-            # named eth0. After our set-name renames the router's
-            # NICs to ext0 / priv0 that match wildcard catches both
-            # and fights our static config. The seed's write_files
-            # overwrites the Azure file with an empty-but-valid
-            # netplan v2 document so the merged config has no DHCP
-            # fallback racing the static addresses.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match (
@@ -502,11 +577,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'configures ext0 and priv0 ethernet entries with set-name' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match '(?s)ext0:.*?set-name: ext0' `
@@ -514,64 +592,78 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 }
         }
 
+        # priv0 has no upstream peer at first boot, so optional: true
+        # keeps systemd-networkd-wait-online - and the cloud-init /
+        # sshd chain ordered after it - from blocking on it. ext0 is
+        # the upstream and stays required.
         It 'marks priv0 optional but leaves ext0 required' {
 
-            # priv0 has no upstream peer at first boot, so optional: true
-            # keeps systemd-networkd-wait-online - and the cloud-init /
-            # sshd chain ordered after it - from blocking on it. ext0 is
-            # the upstream and stays required. Capture via side-effect so a
-            # regex hiccup reads as an assertion failure, not "no match".
+            # ARRANGE
+            $expectedOptionalCount = 1
+
             Mock Test-Path { $true }
+
+            # Capture via side-effect so a regex hiccup reads as an
+            # assertion failure, not "no match".
             $script:capturedUserData = $null
             Mock New-SeedIso { $script:capturedUserData = $Files['user-data'] }
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
+            $actualUserData = $script:capturedUserData
 
-            $ud = $script:capturedUserData
-
-            $privBlock = [regex]::Match(
-                $ud,
+            $actualPrivBlock = [regex]::Match(
+                $actualUserData,
                 '(?s)priv0:.*?(?=\n(?: {4}\w+:|[A-Za-z]|$))').
                 Value
 
-            $privBlock | Should -Match 'optional: true'
+            $actualOptionalCount = ([regex]::Matches($actualUserData, 'optional: true')).Count
+
+            # ASSERT
+            $actualPrivBlock | Should -Match 'optional: true'
 
             # Exactly one optional: true in the whole document proves ext0
             # (and nothing else) did not also get it.
-            ([regex]::Matches($ud, 'optional: true')).Count | Should -Be 1
+            $actualOptionalCount | Should -Be $expectedOptionalCount
         }
 
         It 'matches each ethernet entry by its deterministic MAC' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
-            $extMac = (Get-RouterNicStaticMac `
+            $expectedExtMac = (Get-RouterNicStaticMac `
                 -VmName 'router-prod' `
                 -Role 'external').
                 Netplan
 
-            $privMac = (Get-RouterNicStaticMac `
+            $expectedPrivMac = (Get-RouterNicStaticMac `
                 -VmName 'router-prod' `
                 -Role 'private').
                 Netplan
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
-                    $Files['user-data'] -match ([regex]::Escape("macaddress: $extMac")) `
-                        -and $Files['user-data'] -match ([regex]::Escape("macaddress: $privMac"))
+                    $Files['user-data'] -match ([regex]::Escape("macaddress: $expectedExtMac")) `
+                        -and $Files['user-data'] -match ([regex]::Escape("macaddress: $expectedPrivMac"))
                 }
         }
 
         It 'configures the external NIC with addresses, default route, and DNS' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -581,12 +673,25 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'emits a DHCP ext0 entry when externalDhcp is true (default)' {
 
+            # ARRANGE
+            Mock Test-Path { $true }
+
             # Capture the user-data via Mock side-effect rather than
             # asserting in a ParameterFilter scriptblock - the filter
             # runs in Pester's mock-evaluation scope and a regex hiccup
             # there reads as "no matching invocation" rather than a
             # clear assertion failure.
-            #
+            $script:_capturedUserData = $null
+
+            Mock New-SeedIso {
+                $script:_capturedUserData = $Files['user-data']
+            }
+
+            # ACT
+            Invoke-RouterSeedIsoGeneration -Vm (New-DhcpRouterTestVm)
+            $actualUserData = $script:_capturedUserData
+
+            # ASSERT
             # The DHCP ext0 stanza is shaped exactly as:
             #     ext0:
             #       match:
@@ -597,31 +702,22 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
             # is a precise structural signal. Asserting via that pair
             # avoids the cloud-init literal-block indentation tripping
             # any "extract just the ext0 slice" regex.
-            Mock Test-Path { $true }
-            $script:_capturedUserData = $null
-
-            Mock New-SeedIso {
-                $script:_capturedUserData = $Files['user-data']
-            }
-
-            Invoke-RouterSeedIsoGeneration -Vm (New-DhcpRouterTestVm)
-
-            $script:_capturedUserData |
-                Should -Match 'set-name: ext0\s*\r?\n\s+dhcp4: true'
+            $actualUserData | Should -Match 'set-name: ext0\s*\r?\n\s+dhcp4: true'
         }
 
+        # Belt-and-braces regression check distinct from the
+        # "emits dhcp4: true" assertion. A future regression that
+        # left the static literals in but added dhcp4:true (a
+        # half-applied refactor) would fail this even if the
+        # previous test happened to pass. Asserts that no line
+        # between `set-name: ext0` and the next set-name (priv0)
+        # carries an addresses / routes / nameservers block. The
+        # match runs across the whole user-data and uses a
+        # lookahead bounded by the next set-name token, which is
+        # robust to literal-block indentation.
         It 'omits operator IP / gateway / DNS literals from the ext0 stanza in DHCP mode' {
 
-            # Belt-and-braces regression check distinct from the
-            # "emits dhcp4: true" assertion. A future regression that
-            # left the static literals in but added dhcp4:true (a
-            # half-applied refactor) would fail this even if the
-            # previous test happened to pass. Asserts that no line
-            # between `set-name: ext0` and the next set-name (priv0)
-            # carries an addresses / routes / nameservers block. The
-            # match runs across the whole user-data and uses a
-            # lookahead bounded by the next set-name token, which is
-            # robust to literal-block indentation.
+            # ARRANGE
             Mock Test-Path { $true }
             $script:_capturedUserData = $null
 
@@ -629,24 +725,29 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 $script:_capturedUserData = $Files['user-data']
             }
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-DhcpRouterTestVm)
+            $actualUserData = $script:_capturedUserData
 
-            $script:_capturedUserData |
-                Should -Not -Match (
-                    '(?s)set-name: ext0\s*\r?\n' +
-                    '(?:(?!set-name:).)*?(?:addresses:|routes:|nameservers:)'
-                )
+            # ASSERT
+            $actualUserData | Should -Not -Match (
+                '(?s)set-name: ext0\s*\r?\n' +
+                '(?:(?!set-name:).)*?(?:addresses:|routes:|nameservers:)'
+            )
         }
 
+        # The private NIC IS the downstream gateway. Adding an
+        # upstream gateway here would create a routing loop.
         It 'configures the private NIC with the privateIpAddress and no gateway' {
 
-            # The private NIC IS the downstream gateway. Adding an
-            # upstream gateway here would create a routing loop.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
 
@@ -684,11 +785,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'orders runcmd: diag -> netplan -> diag -> sysctl -> resolved-restart -> wait-dns -> apt -> nftables -> reload -> dnsmasq' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match (
@@ -715,11 +819,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'writes the disable flag at /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files['user-data'] -match `
@@ -734,11 +841,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'passes meta-data, user-data, and network-config to New-SeedIso' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $Files.Keys.Count -eq 3 `
@@ -748,16 +858,19 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
                 }
         }
 
+        # First-boot bring-up (network-config -> 50-cloud-init.yaml)
+        # and on-disk owner (write_files -> 99-router.yaml) must use
+        # the same source so they cannot drift.
         It 'ships network-config equal to the netplan embedded in user-data' {
 
-            # First-boot bring-up (network-config -> 50-cloud-init.yaml)
-            # and on-disk owner (write_files -> 99-router.yaml) must use
-            # the same source so they cannot drift.
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $netConfig = $Files['network-config']
@@ -774,11 +887,14 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'writes the ISO to vmConfigPath/{vmName}-seed.iso' {
 
+            # ARRANGE
             Mock Test-Path { $true }
             Mock New-SeedIso {}
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm (New-RouterTestVm)
 
+            # ASSERT
             Should -Invoke New-SeedIso `
                 -ParameterFilter {
                     $OutputPath -eq 'C:\a_VMs\Hyper-V\Config\router-prod-seed.iso'
@@ -792,13 +908,19 @@ Describe 'Invoke-RouterSeedIsoGeneration' {
 
         It 'sets _seedIsoPath on the VM object after writing the ISO' {
 
+            # ARRANGE
+            $expectedSeedIsoPath = 'C:\a_VMs\Hyper-V\Config\router-prod-seed.iso'
+
             Mock Test-Path { $true }
             Mock New-SeedIso {}
             $vm = New-RouterTestVm
 
+            # ACT
             Invoke-RouterSeedIsoGeneration -Vm $vm
+            $actualSeedIsoPath = $vm._seedIsoPath
 
-            $vm._seedIsoPath | Should -Be 'C:\a_VMs\Hyper-V\Config\router-prod-seed.iso'
+            # ASSERT
+            $actualSeedIsoPath | Should -Be $expectedSeedIsoPath
         }
     }
 }

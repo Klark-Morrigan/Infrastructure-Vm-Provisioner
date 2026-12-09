@@ -23,6 +23,7 @@
   - [Phase-timing report and cross-process export](#phase-timing-report-and-cross-process-export)
 - [Test-HostNetworkPreflight.ps1](#test-hostnetworkpreflightps1)
 - [Test-RouterAccess.ps1](#test-routeraccessps1)
+- [Update-RouterFirewall.ps1](#update-routerfirewallps1)
 - [Get-VmRuntimeDiag.ps1](#get-vmruntimediagps1)
 - [start-vms.ps1](#start-vmsps1)
 - [ensure-vms-ready.ps1](#ensure-vms-readyps1)
@@ -820,6 +821,7 @@ and kernel-naming changes:
   On `ext0` it admits SSH and ping only from the management host (the configured `gateway`, which is the ICS host),
   because the router's sshd takes password logins and the host forwards between its Wi-Fi and this switch.
   `priv0` stays open to the workloads behind it.
+  A router built from an earlier seed is brought up to date with [Update-RouterFirewall.ps1](#update-routerfirewallps1).
 - `/etc/dnsmasq.d/router.conf` — dnsmasq bound to `priv0` and the
   configured `privateIpAddress`, `no-resolv`, upstream resolver =
   the VM's own `dns`.
@@ -1273,6 +1275,35 @@ Being host-side loopback, the socket probe does not traverse the Windows Firewal
 So the cmdlet also reads the firewall companion rule and fails at stage `Firewall` when it is missing or disabled:
 a deleted rule leaves the relay answering on the host and dead from WSL.
 It proves the rule exists, not that WSL traffic passes it.
+
+## Update-RouterFirewall.ps1
+
+Brings a running router VM's firewall up to the ruleset the provisioner currently builds, without rebuilding the VM.
+
+```powershell
+.\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-Production'
+.\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-E2E' -VmName router-e2e
+```
+
+**Why it exists.** A router gets its nftables ruleset from its cloud-init seed, and the seed only runs when the VM is created.
+When the ruleset changes, a router that is already running keeps the old one,
+and the router readiness check (`Assert-RouterReady`) then fails on it at the next provisioning run.
+Its error message names this script.
+
+**What it does**, for every router in the config, or for the one named by `-VmName`:
+
+1. Builds the ruleset from the router's own config entry, with the same function the seed uses (`New-RouterNftablesConf`),
+   so an updated router carries exactly what a rebuilt one would.
+2. Stages it on the router and has `nft` check it without loading it.
+3. Keeps the live file as `/etc/nftables.conf.bak`, puts the new one in place and loads it.
+4. Runs `Assert-RouterReady`, the check provisioning ends with.
+
+**What a failure leaves behind.** A ruleset the router's `nft` rejects never replaces the live file.
+`nft` loads a file as one transaction, so a load that fails leaves the running rules as they were.
+The first router to fail stops the run.
+
+The session it runs over stays up while the rules change:
+the ruleset accepts established connections first, and it admits SSH from the management host.
 
 ## Get-VmRuntimeDiag.ps1
 
@@ -2191,6 +2222,7 @@ Infrastructure-VM-Provisioner/
 |     |  |  |- config/
 |     |  |  |  |- ConvertFrom-VmConfigJson.ps1  # JSON parsing and validation; delegates the optional 'files' array to Infrastructure.HyperV's Assert-VmFilesField
 |     |  |  |  |- Assert-JavaDevKitField.ps1    # Validates optional javaDevKit field
+|     |  |  |  |- Get-NetworkModuleMinimumVersion.ps1 # The one place the Infrastructure.Network.Windows floor is stated; every script that installs or imports the module reads it.
 |     |  |  |  |- Get-SanitizedVmDisplay.ps1    # Masks password in diagnostic output
 |     |  |  |  |- Group-VmsByEnvironment.ps1    # Per-environment view: groups VM defs by privateSwitchName and partitions each group into RouterVms / WorkloadVms. Single source of truth shared by preflight, provision step 7, and deprovision teardown.
 |     |  |  |  `- Read-VmProvisionerConfig.ps1  # Shared bootstrap helper: vault read + schema validation, reused by provision / start-vms / deprovision
@@ -2217,6 +2249,9 @@ Infrastructure-VM-Provisioner/
 |     |  |     |- Get-IcsHostAddress.ps1               # The address ICS hardcodes for the host side of the network it shares into.
 |     |  |     |- Get-InternetRoute.ps1                # The route Windows would use to reach the internet; hides Find-NetRoute's two-object answer.
 |     |  |     |- Get-VmAdapterIPv4.ps1                # Pure helper: extracts IPv4 from VMNetworkAdapter objects under StrictMode (PSObject.Properties guard + IPv4 anchor regex).
+|     |  |     |- Invoke-RouterAccessCheck.ps1         # The manual relay check: lists the configured relay, probes it, returns exit code 0 / 1 / 2. Manual entry: scripts\Test-RouterAccess.ps1.
+|     |  |     |- Invoke-RouterFirewallUpdate.ps1      # Updates every router in a config: builds its ruleset, pushes it, runs the readiness check. Manual entry: scripts\Update-RouterFirewall.ps1.
+|     |  |     |- Update-RouterFirewallRuleset.ps1     # Replaces a running router's nftables ruleset over SSH: stage, check with nft, back up, load.
 |     |  |     |- Resolve-WanAdapterName.ps1           # The WAN adapter ICS shares: the operator's choice, else the wireless adapter that is Up.
 |     |  |     |- Resolve-ExistingRouterIp.ps1        # Router-IP lookup from existing Hyper-V state when the router is already up (reconcile path).
 |     |  |     `- Remove-LegacySingletonNat.ps1       # Idempotent NetNat + host vNIC cleanup at a given gateway IP. Shared by Invoke-NetworkSetup (provision) and Invoke-NetworkTeardown (deprovision); also exports Test-IpInPrefix.
@@ -2269,6 +2304,9 @@ Infrastructure-VM-Provisioner/
 |     |  |  |  `- setup-network.ps1               # Per-env wrapper around Remove-LegacySingletonNat; switch creation lives in Initialize-PrivateSwitch / Initialize-ExternalSwitch
 |     |  |  |- seed/
 |     |  |  |  |- generate-seed-iso.ps1           # Builds cloud-init seed ISO
+|     |  |  |  |- Get-RouterManagementAddress.ps1 # The one address a router takes SSH from on its upstream side (its gateway; empty under external DHCP).
+|     |  |  |  |- New-RouterDnsmasqConf.ps1       # Builds the router's /etc/dnsmasq.d/router.conf.
+|     |  |  |  |- New-RouterNftablesConf.ps1      # Builds the router's whole /etc/nftables.conf. Shared by the seed and by Update-RouterFirewallRuleset.
 |     |  |  |  |- New-StaticNetplanYaml.ps1       # Builds netplan v2 YAML for the VM's static NIC (embedded in user-data write_files)
 |     |  |  |  `- iso.ps1                         # IMAPI2 ISO creation helper
 |     |  |  `- vm/
@@ -2296,6 +2334,8 @@ Infrastructure-VM-Provisioner/
 |  |- Run-IntegrationTests.ps1            # Docker-host integration runner (delegates to Common-PowerShell)
 |  |- Run-IntegrationTests-AgainstDockerTarget.ps1  # Docker-target integration runner
 |  |- Test-HostNetworkPreflight.ps1       # Manual entry point: host-side network sanity-check (Assert-HostNetworkPreflight)
+|  |- Test-RouterAccess.ps1               # Manual entry point: can the controller reach the router over the host SSH relay (Invoke-RouterAccessCheck)
+|  |- Update-RouterFirewall.ps1           # Manual entry point: push the current ruleset to a running router (Invoke-RouterFirewallUpdate)
 |  |- Get-VmRuntimeDiag.ps1               # Manual entry point: host + guest runtime diag snapshot (Invoke-VmRuntimeDiag)
 |  |- run-ci-yaml-and-bash.sh / run-ci-yaml-and-bash.bat              # MAIN local runner: full lint suite + bats tests (Common-Automation engine)
 |  |- run-lint-yaml-and-bash.sh / run-lint-yaml-and-bash.bat          # Lint half only (cross-cutting linters via Common-Automation + composer ansible-lint)

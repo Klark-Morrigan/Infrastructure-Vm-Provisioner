@@ -68,94 +68,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Floor 1.6.0: Test-RouterSshRelay lands in 1.4.0 alongside the Set/Remove
-# pair it verifies. From 1.5.0 a refused connect - the exact case this script
-# exists to diagnose - reports the re-lay instruction rather than a generic
-# .NET error. Only from 1.6.0 does it check the firewall rule, without which
-# a relay that WSL cannot reach reads as healthy. The whole output of this
-# script is that verdict.
-#
-# Caught rather than thrown so an absent or too-old module exits 2 (cannot
-# check) instead of the 1 a bare throw would produce, which would report a
-# missing dependency as a broken relay - and send an operator to repair
-# host networking that was never at fault.
-try {
-    Import-Module `
-        Infrastructure.Network.Windows `
-        -MinimumVersion 1.6.0 `
-        -ErrorAction Stop
-}
-catch {
-    Write-Host ""
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$powerShellRoot = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
 
-    Write-Host `
-        "Cannot check the router SSH relay: Infrastructure.Network.Windows" `
-        -ForegroundColor Yellow
+. (Join-Path $powerShellRoot 'common\config\Get-NetworkModuleMinimumVersion.ps1')
+. (Join-Path $powerShellRoot 'common\network\Invoke-RouterAccessCheck.ps1')
 
-    Write-Host `
-        "1.6.0 or later is not available. $($_.Exception.Message)" `
-        -ForegroundColor Yellow
-
-    Write-Host `
-        "This says nothing about the relay itself - install the module" `
-        -ForegroundColor Yellow
-
-    Write-Host `
-        "(hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1) and re-run." `
-        -ForegroundColor Yellow
-
-    exit 2
-}
-
-# Report the configured relay alongside the verdict. On a failure the first
-# thing an operator wants is whether it is even pointed at the right router;
-# on a success it names WHICH router was reached, since the probe alone only
-# proves that something answered SSH.
-$rules = @(Get-NetshPortProxyRules -ErrorAction SilentlyContinue |
-    Where-Object { $_.ListenPort -eq $ListenPort })
-
-if ($rules.Count -gt 0) {
-    foreach ($rule in $rules) {
-
-        Write-Host (
-            "Relay configured: $($rule.ListenAddress):$($rule.ListenPort) " +
-            "-> $($rule.ConnectAddress):$($rule.ConnectPort)") `
-            -ForegroundColor Cyan
-    }
-}
-else {
-    Write-Host `
-        "Relay configured: (no portproxy entry on port $ListenPort)" `
-        -ForegroundColor Yellow
-}
-
-$result = Test-RouterSshRelay `
-    -ListenPort $ListenPort `
-    -TimeoutSeconds $TimeoutSeconds
-
-if ($result.Ok) {
-
-    Write-Host `
-        $result.Reason `
-        -ForegroundColor Green
-
-    exit 0
-}
-
-Write-Host ""
-
-Write-Host `
-    "Router SSH relay FAILED at stage '$($result.Stage)'." `
-    -ForegroundColor Red
-
-Write-Host `
-    $result.Reason `
-    -ForegroundColor Red
-
-Write-Host ""
-
-Write-Host `
-    "Repair: .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair" `
-    -ForegroundColor Yellow
-
-exit 1
+# Only what the operator typed is passed on, so each default has one home.
+exit (Invoke-RouterAccessCheck @PSBoundParameters)

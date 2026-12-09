@@ -517,26 +517,6 @@ Describe 'provision.ps1 - jump host wiring (feature 53 step 3 follow-up)' {
         $depsText | Should -Match "Infrastructure\.HyperV.*MinimumVersion\s+'(1\.[1-9]\d*\.\d+|[2-9]\.\d+\.\d+)'"
     }
 
-    It 'pins Infrastructure.Network.Windows to the version whose preflight verdicts are trustworthy' {
-
-        # Every host-network FAIL an operator acts on is produced by this
-        # module. Below 1.6.0 Test-RouterSshRelay never reads the relay's
-        # firewall rule, so a relay WSL cannot reach reads as healthy; below
-        # 1.5.0 two FAILs misdirect outright. A downgrade would not break the
-        # load graph - it would quietly report a broken relay as fine - so
-        # the floor is pinned here.
-        $depsPath = Join-Path `
-            (Split-Path $script:provisionPath -Parent) `
-            'Install-ModuleDependencies.ps1'
-
-        $depsText = Get-Content `
-            -Path $depsPath `
-            -Raw
-
-        $depsText | Should -Match `
-            "Infrastructure\.Network\.Windows.*MinimumVersion\s+'(1\.(?:[6-9]|\d{2,})\.\d+|[2-9]\.\d+\.\d+)'"
-    }
-
     It 'stamps _RouterVm onto every workload in the network-setup loop' {
 
         # Regression guard: if a future refactor of the network-setup

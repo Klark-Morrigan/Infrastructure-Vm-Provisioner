@@ -5,7 +5,9 @@
     shared seed helpers (Initialize-SeedConfigDirectory,
     New-CloudInitMetaData, New-CloudInitUserBlock,
     New-CloudInitDisableNetworkConfigEntry, Format-CloudInitLiteralBlock,
-    Write-VmSeedIso, New-StaticNetplanYaml) have loaded.
+    Write-VmSeedIso, New-StaticNetplanYaml) and the router payload builders
+    (Get-RouterManagementAddress, New-RouterDnsmasqConf,
+    New-RouterNftablesConf) have loaded.
 #>
 
 # ---------------------------------------------------------------------------
@@ -203,81 +205,15 @@ $extEntry
 $privEntry
 "@
 
-    # ------------------------------------------------------------------
-    # nftables ruleset. Static interface names (ext0 / priv0) are stable
-    # because the netplan above pins them via set-name. Policy on FORWARD
-    # is drop so anything that is not in the two explicit accept rules
-    # is rejected; policy on OUTPUT is accept because what the router
-    # itself sends is not the concern of this feature.
-    #
-    # INPUT is drop. The router's sshd takes password logins, and the host
-    # forwards between its Wi-Fi and the upstream switch (ICS needs that),
-    # so a device on a network the host joins may be able to reach ext0.
-    # On ext0 the router therefore accepts SSH and ping only from the
-    # management host, which on the Internal+ICS topology is the gateway:
-    # the provisioner and the controller's relay both connect from that
-    # address. A device elsewhere cannot fake it and finish a TCP
-    # handshake, because the router's replies go to the real host.
-    #
-    # priv0 stays open: the workloads behind it use the router as their
-    # gateway and resolver. ICMPv6 stays open on ext0 for neighbour
-    # discovery, which only reaches the link itself.
-    #
-    # Under externalDhcp there is no configured gateway to name, so SSH
-    # and ping stay open to any source on ext0.
-    # ------------------------------------------------------------------
-    $managementSource = $externalDhcp `
-        ? '' `
-        : "ip saddr $($Vm.gateway) "
+    # The ruleset and the dnsmasq config each have their own builder, where
+    # the reasons for their contents live. The ruleset's is shared with the
+    # tool that updates a running router, so both write the same text.
+    $nftablesConf = New-RouterNftablesConf `
+        -ManagementAddress (Get-RouterManagementAddress -Vm $Vm)
 
-    $nftablesConf = @"
-#!/usr/sbin/nft -f
-
-flush ruleset
-
-table inet filter {
-    chain input {
-        type filter hook input priority filter; policy drop;
-        ct state established,related accept
-        iifname "lo" accept
-        iifname "priv0" accept
-        iifname "ext0" ${managementSource}tcp dport 22 accept
-        iifname "ext0" ${managementSource}icmp type echo-request accept
-        iifname "ext0" meta l4proto ipv6-icmp accept
-    }
-    chain forward {
-        type filter hook forward priority filter; policy drop;
-        iifname "priv0" oifname "ext0" accept
-        iifname "ext0" oifname "priv0" ct state established,related accept
-    }
-    chain output {
-        type filter hook output priority filter; policy accept;
-    }
-}
-
-table ip nat {
-    chain postrouting {
-        type nat hook postrouting priority srcnat; policy accept;
-        oifname "ext0" masquerade
-    }
-}
-"@
-
-    # ------------------------------------------------------------------
-    # dnsmasq config. bind-interfaces restricts the listener to the
-    # specified address only (default: bind to wildcard, accept queries
-    # on any interface) so a downstream-side resolver can't accidentally
-    # serve queries from the upstream side. no-resolv stops dnsmasq from
-    # reading /etc/resolv.conf for upstream resolvers - the upstream is
-    # whatever the operator configured on the VM (Vm.dns), full stop.
-    # ------------------------------------------------------------------
-    $dnsmasqConf = @"
-no-resolv
-interface=priv0
-bind-interfaces
-listen-address=$($Vm.privateIpAddress)
-server=$($Vm.dns)
-"@
+    $dnsmasqConf = New-RouterDnsmasqConf `
+        -ListenAddress $Vm.privateIpAddress `
+        -UpstreamDns $Vm.dns
 
     # sysctl: forwarding flag. Loaded by sysctl --system in runcmd.
     $sysctlConf = 'net.ipv4.ip_forward = 1'

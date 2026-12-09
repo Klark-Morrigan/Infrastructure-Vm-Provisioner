@@ -148,8 +148,8 @@ function Assert-RouterReady {
     #    earlier seed fails here; the message says how to bring it up to
     #    date without a rebuild.
     $inputRemedy = (
-        "Re-provision the router, or put the current ruleset in " +
-        "/etc/nftables.conf on it and load it with 'sudo nft -f /etc/nftables.conf'."
+        "Bring its firewall up to date with " +
+        ".\scripts\Update-RouterFirewall.ps1 -SecretSuffix <suffix>, or re-provision the router."
     )
 
     if ($nftText -notmatch 'hook input[^\n]*policy drop') {

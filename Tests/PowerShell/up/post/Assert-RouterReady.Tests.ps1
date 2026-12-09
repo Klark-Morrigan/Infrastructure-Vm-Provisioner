@@ -87,29 +87,41 @@ Describe 'Assert-RouterReady' {
 
         It 'returns silently when forwarding, services, NAT rules and priv0 are all good' {
 
+            # ARRANGE
             Set-HappyRouterMock
 
-            { Invoke-AssertRouterReady } | Should -Not -Throw
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Not -Throw
         }
 
         It 'queries systemctl is-active for every required service' {
 
+            # ARRANGE
+            $expectedProbeCount = 1
+            $expectedNftablesProbe = 'systemctl is-active nftables.service'
+            $expectedDnsmasqProbe = 'systemctl is-active dnsmasq.service'
+
             Set-HappyRouterMock
 
+            # ACT
             Invoke-AssertRouterReady
 
+            # ASSERT
             Should -Invoke Invoke-SshClientCommand `
-                -Times 1 `
+                -Times $expectedProbeCount `
                 -Exactly `
                 -ParameterFilter {
-                    $Command -eq 'systemctl is-active nftables.service'
+                    $Command -eq $expectedNftablesProbe
                 }
 
             Should -Invoke Invoke-SshClientCommand `
-                -Times 1 `
+                -Times $expectedProbeCount `
                 -Exactly `
                 -ParameterFilter {
-                    $Command -eq 'systemctl is-active dnsmasq.service'
+                    $Command -eq $expectedDnsmasqProbe
                 }
         }
     }
@@ -118,8 +130,10 @@ Describe 'Assert-RouterReady' {
 
         It 'throws when net.ipv4.ip_forward is not 1' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*ip_forward*is '0'*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = '0'
@@ -127,14 +141,19 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -eq 'sysctl -n net.ipv4.ip_forward' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*ip_forward*is '0'*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
 
         It 'throws when the sysctl probe itself fails' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*sysctl on 'router-e2e' failed*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = ''
@@ -142,18 +161,23 @@ Describe 'Assert-RouterReady' {
                     Error = 'permission denied' }
             } -ParameterFilter { $Command -eq 'sysctl -n net.ipv4.ip_forward' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*sysctl on 'router-e2e' failed*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
     }
 
     Context 'required services active' {
 
+        # The 2026-06 dnsmasq case: bind race left it 'inactive'.
         It 'throws naming the failing unit when is-active reports inactive' {
 
-            # The 2026-06 dnsmasq case: bind race left it 'inactive'.
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*dnsmasq.service*router-e2e*inactive*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = 'inactive'
@@ -168,14 +192,19 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -like 'systemctl status*dnsmasq.service*' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*dnsmasq.service*router-e2e*inactive*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
 
         It 'includes systemctl status output in the throw so the operator sees why' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*Cannot assign requested address*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = 'failed'
@@ -190,15 +219,18 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -like 'systemctl status*dnsmasq.service*' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*Cannot assign requested address*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
 
+        # Renci.SshNet sometimes returns output with a trailing newline.
         It 'treats a trailing newline in is-active output the same as no newline' {
 
-            # Renci.SshNet sometimes returns output with a trailing newline.
+            # ARRANGE
             Set-HappyRouterMock
-
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = "active`n"
@@ -206,7 +238,11 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -like 'systemctl is-active*' }
 
-            { Invoke-AssertRouterReady } | Should -Not -Throw
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Not -Throw
         }
     }
 
@@ -214,8 +250,10 @@ Describe 'Assert-RouterReady' {
 
         It 'throws when the MASQUERADE rule on ext0 is missing' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*MASQUERADE on ext0 not found*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 # FORWARD rule present, MASQUERADE absent.
                 [PSCustomObject] @{
@@ -224,14 +262,19 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -eq 'sudo nft list ruleset' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*MASQUERADE on ext0 not found*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
 
         It 'throws when the priv0 -> ext0 FORWARD rule is missing' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*FORWARD priv0 -> ext0 accept rule not found*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 # MASQUERADE present, FORWARD accept absent.
                 [PSCustomObject] @{
@@ -240,8 +283,11 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -eq 'sudo nft list ruleset' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*FORWARD priv0 -> ext0 accept rule not found*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
     }
 
@@ -252,7 +298,7 @@ Describe 'Assert-RouterReady' {
         It 'throws when the INPUT chain accepts by default' {
 
             # ARRANGE
-            $expectedMessage = "*INPUT chain on 'router-e2e' does not drop by default*nft -f /etc/nftables.conf*"
+            $expectedMessage = "*INPUT chain on 'router-e2e' does not drop by default*Update-RouterFirewall.ps1*"
 
             Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
@@ -329,8 +375,10 @@ Describe 'Assert-RouterReady' {
 
         It 'throws when priv0 does not carry the configured private IP' {
 
-            Set-HappyRouterMock
+            # ARRANGE
+            $expectedMessage = "*priv0 on 'router-e2e' does not carry 10.10.0.1*"
 
+            Set-HappyRouterMock
             Mock Invoke-SshClientCommand {
                 [PSCustomObject] @{
                     Output = '2: priv0    inet 10.99.0.1/24 scope global priv0'
@@ -338,14 +386,20 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             } -ParameterFilter { $Command -eq 'ip -4 -o addr show dev priv0' }
 
-            { Invoke-AssertRouterReady } |
-                Should -Throw -ExpectedMessage "*priv0 on 'router-e2e' does not carry 10.10.0.1*"
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
+
+            # ASSERT
+            $actualCheck | Should -Throw -ExpectedMessage $expectedMessage
         }
     }
 
     Context 'check ordering' {
 
         It 'checks forwarding before services - a forwarding failure short-circuits' {
+
+            # ARRANGE
+            $expectedSkippedProbe = 'systemctl is-active nftables.service'
 
             Set-HappyRouterMock
             $script:_probed = @()
@@ -369,9 +423,13 @@ Describe 'Assert-RouterReady' {
                     Error = '' }
             }
 
-            { Invoke-AssertRouterReady } | Should -Throw
+            # ACT
+            $actualCheck = { Invoke-AssertRouterReady }
 
-            $script:_probed | Should -Not -Contain 'systemctl is-active nftables.service'
+            # ASSERT
+            $actualCheck | Should -Throw
+
+            $script:_probed | Should -Not -Contain $expectedSkippedProbe
         }
     }
 }

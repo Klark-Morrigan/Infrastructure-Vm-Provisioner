@@ -75,14 +75,16 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 # Reset-IcsSharing, the Ics/Profile/DNS check functions, and
 # Get-WirelessNetAdapter ship in Infrastructure.Network.Windows. The
 # orchestrator + its elevation/findings helpers stay local to the
-# provisioner. Floor 1.5.0: this wrapper exists to hand an operator the
-# next action, and below 1.5.0 the ICS-proxy verdict describes its fix in
-# prose instead of shipping the commands that carry it out. Subsumes the
-# 1.3.0 floor (Get-WirelessNetAdapter, used by the WAN auto-detect and the
-# orchestrator's MAC checks) and matches the agent-side floor in
-# Install-ModuleDependencies.ps1.
+# provisioner. The floor comes from Get-NetworkModuleMinimumVersion, the
+# same source Install-ModuleDependencies.ps1 installs at: under -AutoRepair
+# this script lays the router SSH relay, so it must not load a module older
+# than the one the rest of the provisioner relies on.
+. (Join-Path `
+    $repoRoot `
+    'hyper-v\ubuntu\PowerShell\common\config\Get-NetworkModuleMinimumVersion.ps1')
+
 Import-Module Infrastructure.Network.Windows `
-    -MinimumVersion 1.5.0 `
+    -MinimumVersion (Get-NetworkModuleMinimumVersion) `
     -ErrorAction Stop
 
 . (Join-Path `

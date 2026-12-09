@@ -105,6 +105,9 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\..\PowerShell\common\config\Read-VmProvisionerConfig.ps1"
 . "$PSScriptRoot\ConvertTo-PerVmToolchainConfig.ps1"
 
+# The Infrastructure.Network.Windows floor the relay check imports at.
+. "$PSScriptRoot\..\..\PowerShell\common\config\Get-NetworkModuleMinimumVersion.ps1"
+
 # ---------------------------------------------------------------------------
 # Get-ToolchainArrayField
 #   StrictMode-safe read of an optional array field off the parsed config.
@@ -358,7 +361,7 @@ function Resolve-NugetPackageHash {
 #   false negative that costs the staging run, never a wrong answer.
 #
 #   WHY A MISSING MODULE DOES NOT FAIL THE RUN. The floor
-#   (Infrastructure.Network.Windows 1.6.0) not being installed says nothing
+#   (Get-NetworkModuleMinimumVersion) not being installed says nothing
 #   about the relay. Treating it as a fault would let a dependency gap take
 #   toolchain provisioning down - the tooling failing closed over itself
 #   rather than over the estate. It warns and proceeds; the bridge still gates
@@ -374,21 +377,20 @@ function Assert-RouterRelayForStaging {
         [Parameter()] [int] $ListenPort = 2222
     )
 
+    $minimumVersion = Get-NetworkModuleMinimumVersion
+
     try {
-        # 1.6.0: below it the probe never reads the relay's firewall rule, so
-        # a relay WSL cannot reach passes here and the playbook fails as
-        # UNREACHABLE anyway. Below 1.5.0 a REFUSED connect - the commonest
-        # failure this check exists to report - surfaced as a generic .NET
-        # error instead of the re-lay instruction.
+        # Below the floor the probe's verdict cannot be trusted: it passes a
+        # relay WSL cannot reach, and the playbook fails as UNREACHABLE anyway.
         Import-Module `
             Infrastructure.Network.Windows `
-            -MinimumVersion 1.6.0 `
+            -MinimumVersion $minimumVersion `
             -ErrorAction Stop
     }
     catch {
         [Console]::Error.WriteLine(
             "  WARN: cannot check the router SSH relay - " +
-            "Infrastructure.Network.Windows 1.6.0+ is unavailable. This is no " +
+            "Infrastructure.Network.Windows ${minimumVersion}+ is unavailable. This is no " +
             "verdict on the relay; staging proceeds and the bridge still " +
             "asserts the hop before dispatch.")
         return

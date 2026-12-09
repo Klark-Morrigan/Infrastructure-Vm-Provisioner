@@ -176,6 +176,12 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\up\seed\Format-CloudInitLiteralBlock.ps1"
 . "$PSScriptRoot\up\seed\Write-VmSeedIso.ps1"
 . "$PSScriptRoot\up\seed\generate-seed-iso.ps1"
+
+# Builders for the router seed's payload. The firewall pair is shared with
+# scripts\Update-RouterFirewall.ps1, which brings a running router up to date.
+. "$PSScriptRoot\up\seed\Get-RouterManagementAddress.ps1"
+. "$PSScriptRoot\up\seed\New-RouterDnsmasqConf.ps1"
+. "$PSScriptRoot\up\seed\New-RouterNftablesConf.ps1"
 . "$PSScriptRoot\up\seed\Invoke-RouterSeedIsoGeneration.ps1"
 . "$PSScriptRoot\up\network\Initialize-ExternalSwitch.ps1"
 . "$PSScriptRoot\up\network\Initialize-PrivateSwitch.ps1"
