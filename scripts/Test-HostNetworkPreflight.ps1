@@ -12,6 +12,10 @@
     and turns its verdict into an exit code - 0 for a clean host, 1 for any
     FAIL - so the script is composable with shell pipelines / CI.
 
+    Before the checks it installs any PowerShell module the provisioner
+    needs that is missing or older than the provisioner requires, from
+    PSGallery. A host that already has them makes no network call.
+
     Read-only by default. The WAN adapter is auto-detected on every run,
     since detecting it changes nothing. Under -AutoRepair the profile and
     ICS-DNS checks repair what they find, and after a clean run the
@@ -75,17 +79,21 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 # Reset-IcsSharing, the Ics/Profile/DNS check functions, and
 # Get-WirelessNetAdapter ship in Infrastructure.Network.Windows. The
 # orchestrator + its elevation/findings helpers stay local to the
-# provisioner. The floor comes from Get-NetworkModuleMinimumVersion, the
-# same source Install-ModuleDependencies.ps1 installs at: under -AutoRepair
-# this script lays the router SSH relay, so it must not load a module older
-# than the one the rest of the provisioner relies on.
+# provisioner.
+#
+# Install-ModuleDependencies.ps1 is a script BODY, not a function:
+# dot-sourcing it installs and imports the modules into this scope.
+#
+# Why install here rather than only import: the operator runs this script
+# before provision.ps1. When a module floor has been raised, nothing else
+# has installed the new version yet, and an import alone would fail.
+#
+# Why the provisioner's floor: under -AutoRepair this script lays the router
+# SSH relay, so it must not load a module older than the one the rest of the
+# provisioner relies on.
 . (Join-Path `
     $repoRoot `
-    'hyper-v\ubuntu\PowerShell\common\config\Get-NetworkModuleMinimumVersion.ps1')
-
-Import-Module Infrastructure.Network.Windows `
-    -MinimumVersion (Get-NetworkModuleMinimumVersion) `
-    -ErrorAction Stop
+    'hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1')
 
 . (Join-Path `
     $repoRoot `

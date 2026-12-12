@@ -1165,6 +1165,10 @@ creation. Surfaces the same checks as a standalone command so the
 operator can confirm a clean host without committing to a full
 provisioning run.
 
+Before the checks it installs any PowerShell module the provisioner needs that is missing or below its required version,
+through `Install-ModuleDependencies.ps1`.
+A host that already has them makes no network call.
+
 **Checks (PASS / WARN / FAIL inline; non-zero exit on any FAIL):**
 
 | # | Check | Smoking-gun failure mode it catches |
@@ -2326,6 +2330,7 @@ Infrastructure-VM-Provisioner/
 |  |  |- common/            # Unit tests for common/ helpers (config, diag, network, power, ssh, ui)
 |  |  |- up/                # Unit tests for up/ (config, disk, jdk, dotnet, powershell, seed, network, post, reconciler, vm)
 |  |  `- down/              # Unit tests for down/ (network, vm)
+|  |- scripts/              # Mirrors scripts/: how the manual entry points load their modules
 |  `- Ansible/              # Mirrors the Ansible slice
 |     |- ops/               # Stage-ToolchainArtifacts, ops/ bash helpers
 |     `- playbooks/         # The playbooks' own rules, run against a fixture fleet with the substrate roles stubbed
