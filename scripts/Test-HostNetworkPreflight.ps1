@@ -9,12 +9,22 @@
 .DESCRIPTION
     A thin entry point: it loads the preflight functions and hands over to
     Invoke-HostNetworkPreflightCheck, which runs Assert-HostNetworkPreflight
-    and turns its verdict into an exit code - 0 for a clean host, 1 for any
-    FAIL - so the script is composable with shell pipelines / CI.
+    and turns its verdict into an exit code, so the script is composable
+    with shell pipelines / CI.
 
-    Before the checks it installs any PowerShell module the provisioner
-    needs that is missing or older than the provisioner requires, from
-    PSGallery. A host that already has them makes no network call.
+    EXIT CODES. Three, not two, so "the host is broken" and "I could not
+    look" are never confused - they call for completely different actions:
+
+      0  the host passed every check
+      1  the host is FAULTY. A check reported FAIL, or the relay could not
+         be re-laid after a repair
+      2  the preflight COULD NOT RUN - the Infrastructure.Network.Windows
+         version it needs could not be installed, or the preflight broke
+         before a verdict. Says nothing about the host
+
+    Before the checks it installs the Infrastructure.Network.Windows version
+    the provisioner requires, from PSGallery, when the host does not have it.
+    A host that already has it makes no network call.
 
     Read-only by default. The WAN adapter is auto-detected on every run,
     since detecting it changes nothing. Under -AutoRepair the profile and
@@ -76,28 +86,13 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-# Reset-IcsSharing, the Ics/Profile/DNS check functions, and
-# Get-WirelessNetAdapter ship in Infrastructure.Network.Windows. The
-# orchestrator + its elevation/findings helpers stay local to the
-# provisioner.
-#
-# Install-ModuleDependencies.ps1 is a script BODY, not a function:
-# dot-sourcing it installs and imports the modules into this scope.
-#
-# Why install here rather than only import: the operator runs this script
-# before provision.ps1. When a module floor has been raised, nothing else
-# has installed the new version yet, and an import alone would fail.
-#
-# Why the provisioner's floor: under -AutoRepair this script lays the router
-# SSH relay, so it must not load a module older than the one the rest of the
-# provisioner relies on.
-. (Join-Path `
-    $repoRoot `
-    'hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1')
+$powerShellRoot = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
 
-. (Join-Path `
-    $repoRoot `
-    'hyper-v\ubuntu\PowerShell\common\network\preflight\Import-PreflightFunctions.ps1')
+# Only the functions are loaded here.
+# Invoke-HostNetworkPreflightCheck installs the one module it needs,
+# so a failed install reaches the operator as an exit code and not a stack.
+. (Join-Path $powerShellRoot 'common\modules\Import-ModuleInstallFunctions.ps1')
+. (Join-Path $powerShellRoot 'common\network\preflight\Import-PreflightFunctions.ps1')
 
 # Only what the operator typed is passed on, so each default has one home.
 exit (Invoke-HostNetworkPreflightCheck @PSBoundParameters)

@@ -55,13 +55,13 @@
 ## Overview
 
 General-purpose, reusable Windows scripting tooling for automated Hyper-V VM
-provisioning. Not specific to any single project — intended to be consumed by
+provisioning. Not specific to any single project - intended to be consumed by
 other projects that need self-hosted infrastructure.
 
 Automates creation and removal of Hyper-V VMs on Windows 11, with Ubuntu
 installed and a default user configured via cloud-init. All parameters are
 stored in an AES-256 encrypted local vault scoped to the Windows user account
-— nothing sensitive is committed to the repo.
+- nothing sensitive is committed to the repo.
 
 ---
 
@@ -190,7 +190,7 @@ Installs `Microsoft.PowerShell.SecretManagement` and
 vault, validates the JSON, and stores it as the `VmProvisionerConfig` secret.
 Re-running safely updates the stored config.
 
-**Config file format** — a JSON array, one object per VM:
+**Config file format** - a JSON array, one object per VM:
 
 ```jsonc
 [
@@ -268,7 +268,7 @@ After first boot, connect via `ssh username@ipAddress`.
 | `ipAddress`     | string | Static IPv4 address inside the VM. **Required** for workload VMs, and for router VMs (static is the only supported router mode; `externalDhcp: true`, which would DHCP-discover the IP instead, is rejected by the validator - see `externalDhcp`). |
 | `subnetMask`    | string | CIDR prefix length, e.g. `"24"`. Required on every VM - workloads use it for their NIC; router VMs use it for the priv0 (downstream) NIC even under DHCP. |
 | `gateway`       | string | Default gateway for the VM. **Required** for workload VMs (and **must equal** the matching router VM's `privateIpAddress` - preflight enforced). For router VMs, required in the default static mode (`externalDhcp: false`). |
-| `dns`           | string | DNS server IP. On workloads this is the resolver (set to the router VM's `privateIpAddress`); on routers this is netplan's nameserver AND dnsmasq's upstream forwarder. **Topology note:** when the host is on Internal+ICS, set router `dns` to the **ICS gateway** (typically `192.168.137.1`), NOT a public resolver like `8.8.8.8` — ICS NAT for outbound UDP/53 to public IPs is unreliable, whereas the ICS gateway's built-in DNS proxy is a local hop. |
+| `dns`           | string | DNS server IP. On workloads this is the resolver (set to the router VM's `privateIpAddress`); on routers this is netplan's nameserver AND dnsmasq's upstream forwarder. **Topology note:** when the host is on Internal+ICS, set router `dns` to the **ICS gateway** (typically `192.168.137.1`), NOT a public resolver like `8.8.8.8` - ICS NAT for outbound UDP/53 to public IPs is unreliable, whereas the ICS gateway's built-in DNS proxy is a local hop. |
 | `vmConfigPath`  | string | Windows path where seed ISO is written             |
 | `vhdPath`       | string | Windows path where VHDX files are stored           |
 | `privateSwitchName`  | string  | Per-environment Hyper-V Private switch this VM attaches to. Required on both VM kinds (workloads attach their only NIC to it; router VMs attach their downstream NIC to it). Created on demand by `Initialize-PrivateSwitch` when absent. |
@@ -304,16 +304,16 @@ unaffected.
 
 | Sub-field   | Type      | Required | Default | Allowed values                                                |
 |-------------|-----------|----------|---------|---------------------------------------------------------------|
-| `vendor`    | string    | yes      | —       | `temurin` (Adoptium Temurin — currently the only supported vendor). |
-| `version`   | string    | yes      | —       | A **string** in one of four granularities (see below).         |
+| `vendor`    | string    | yes      | -       | `temurin` (Adoptium Temurin - currently the only supported vendor). |
+| `version`   | string    | yes      | -       | A **string** in one of four granularities (see below).         |
 
 `javaDevKit` is also accepted as `null` or `[]` to **uninstall** any JDK
-the reconciler previously installed — see [Removing a JDK](#removing-a-jdk) —
+the reconciler previously installed - see [Removing a JDK](#removing-a-jdk) -
 and as a single-element list `[{ vendor, version }]` for forward
 compatibility with the multi-version shape; see
 [JDK list shape](#jdk-list-shape-multiple-entries).
 
-Version-string granularities — pick the level of pinning that suits you:
+Version-string granularities - pick the level of pinning that suits you:
 
 | Example         | Meaning                                          |
 |-----------------|--------------------------------------------------|
@@ -331,10 +331,10 @@ At provision time the requested granularity is resolved against the
 [Adoptium v3 API](https://api.adoptium.net/q/swagger-ui/) to a concrete build
 (for example `"21"` -> `21.0.6+7`) along with its SHA-256 and download URL.
 The resolved build is then pinned in a host-side lockfile next to the cached
-tarball so subsequent provisioning runs reuse the exact same bytes — no
+tarball so subsequent provisioning runs reuse the exact same bytes - no
 silent upgrades between runs.
 
-**Cache artifacts** — written into `vhdPath` (same directory as the cached
+**Cache artifacts** - written into `vhdPath` (same directory as the cached
 Ubuntu VHDX):
 
 | File                                                | Purpose                                                                 |
@@ -346,7 +346,7 @@ Ubuntu VHDX):
 
 The cache key uses the **requested** version, so two VMs that both ask for
 `"21"` share one cache slot. The lockfile is authoritative on subsequent
-runs — the resolver is not re-invoked — so a `"21"` request cannot silently
+runs - the resolver is not re-invoked - so a `"21"` request cannot silently
 upgrade to a newer build between provisionings.
 
 To invalidate the pin:
@@ -358,10 +358,10 @@ To invalidate the pin:
   exact build the lockfile pinned to (useful when the cached file is
   corrupt but the pin is still wanted).
 
-Neither file is committed — the cache lives entirely on the host, same
+Neither file is committed - the cache lives entirely on the host, same
 trust model as the cached Ubuntu VHDX.
 
-**On the VM** — after the VM is up and cloud-init has finished, the
+**On the VM** - after the VM is up and cloud-init has finished, the
 post-provisioning orchestrator pushes the cached tarball over its
 already-open SSH session via the host file server (the same mechanism
 `Infrastructure-GitHubRunners` uses to ship the actions-runner binary).
@@ -384,8 +384,8 @@ password and is detached as soon as SSH is reachable) and avoids putting
 cloud-init stage knowledge into the host provisioner.
 
 Because the export script lives under `/etc/profile.d/`, any user account
-later created on the VM — including those provisioned by
-[Infrastructure-Vm-Users](https://github.com/Klark-Morrigan/Infrastructure-Vm-Users) —
+later created on the VM - including those provisioned by
+[Infrastructure-Vm-Users](https://github.com/Klark-Morrigan/Infrastructure-Vm-Users) -
 sees `JAVA_HOME` and `java` on `PATH` without any additional configuration
 in that repo. This is the deliberate split of responsibilities: the
 provisioner owns "software the box needs"; Vm-Users owns identities.
@@ -422,7 +422,7 @@ Once the JDK is gone, the cleanest follow-up is to **delete the field
 entirely**. The reconciler then sees nothing to do for `javaDevKit` and
 stays a clean no-op.
 
-The host-side tarball cache under `vhdPath` is **not** touched — it is
+The host-side tarball cache under `vhdPath` is **not** touched - it is
 keyed by `{vendor, requestedVersion}` and may be shared with other VMs
 that still want the install.
 
@@ -465,8 +465,8 @@ provision, no-op on re-runs, removal via `null` / `[]`).
 
 | Sub-field   | Type   | Required | Default | Allowed values                                          |
 |-------------|--------|----------|---------|---------------------------------------------------------|
-| `channel`   | string | yes      | —       | `<major>.<minor>` (e.g. `"10.0"`). Selects the release-metadata channel. |
-| `version`   | string | yes      | —       | A **string** in one of three granularities (see below). |
+| `channel`   | string | yes      | -       | `<major>.<minor>` (e.g. `"10.0"`). Selects the release-metadata channel. |
+| `version`   | string | yes      | -       | A **string** in one of three granularities (see below). |
 
 `dotnetSdk` is also accepted as `null` or `[]` to **uninstall** any .NET
 SDK the reconciler previously installed (same `null` / `[]` semantics as
@@ -478,10 +478,10 @@ The install extracts the tarball into `/opt/dotnet-{resolvedVersion}/`,
 writes `/etc/profile.d/dotnet.sh` exporting `DOTNET_ROOT`, `PATH`, and
 `DOTNET_CLI_TELEMETRY_OPTOUT=1`, and creates `/usr/local/bin/dotnet` as a
 symlink to the driver so non-login shells (cron, systemd, `ssh user@host
-cmd`) also resolve `dotnet`. Telemetry is opted out by default — these
+cmd`) also resolve `dotnet`. Telemetry is opted out by default - these
 VMs are unattended CI runners with no operator to consent.
 
-Version-string granularities — pick the level of pinning that suits you:
+Version-string granularities - pick the level of pinning that suits you:
 
 | Example       | Meaning                                                    |
 |---------------|------------------------------------------------------------|
@@ -491,15 +491,15 @@ Version-string granularities — pick the level of pinning that suits you:
 
 Both `channel` and `version` must be JSON strings. Numeric values like
 `10.0` are rejected so `"10.0"` cannot silently degrade to `10` through
-trailing-zero loss — the same rule the `javaDevKit.version` field
+trailing-zero loss - the same rule the `javaDevKit.version` field
 enforces.
 
 ### Optional: install .NET global tools
 
 Add a `dotnetTools` array to any VM entry to install one or more
 [.NET global tools](https://learn.microsoft.com/dotnet/core/tools/global-tools)
-system-wide on first boot. The field is opt-in — absent or empty arrays
-leave the VM untouched — and **requires `dotnetSdk` on the same VM** (the
+system-wide on first boot. The field is opt-in - absent or empty arrays
+leave the VM untouched - and **requires `dotnetSdk` on the same VM** (the
 SDK is needed to run `dotnet tool install`). Entries install in array
 order; a failure on any entry fails the provisioning, same posture as
 the JDK and SDK installs.
@@ -526,7 +526,7 @@ Unknown sub-fields are rejected at schema time to catch silent typos
 
 `dotnetTools` is also accepted as `null` or `[]` to **uninstall** any
 .NET global tools the reconciler previously installed. `dotnetTools: []`
-is allowed regardless of whether `dotnetSdk` is set — "no tools" is a
+is allowed regardless of whether `dotnetSdk` is set - "no tools" is a
 coherent state on any VM, SDK or not.
 
 ### Optional: install PowerShell
@@ -544,7 +544,7 @@ system-wide from Microsoft's self-contained Linux release tarball.
 
 | Sub-field | Type   | Required | Allowed values |
 |-----------|--------|----------|----------------|
-| `version` | string | yes      | `"7"`, `"7.6"`, or `"7.6.4"`. Must be a string — numeric JSON values are rejected, same rule and same reason as `javaDevKit.version`. Prereleases are not accepted. |
+| `version` | string | yes      | `"7"`, `"7.6"`, or `"7.6.4"`. Must be a string - numeric JSON values are rejected, same rule and same reason as `javaDevKit.version`. Prereleases are not accepted. |
 
 There is no `vendor` sub-field: Microsoft is the only publisher of
 PowerShell, so the knob would be dead data rather than a future extension
@@ -560,7 +560,7 @@ VM.
 **Why a VM would want it.** The `ci-dotnet` reusable workflow's composite
 actions all declare `shell: pwsh`. A self-hosted runner without the
 interpreter fails at the first step that runs a shell with a bare
-`pwsh: command not found` — and none of that workflow's toolchain
+`pwsh: command not found` - and none of that workflow's toolchain
 preflights can report anything better, because they are themselves
 PowerShell and cannot run either.
 
@@ -569,8 +569,8 @@ this field is read only by the
 [Ansible toolchain flow](#toolchain-provisioning-via-ansible-common-ansible).
 The PowerShell reconciler has no matching provider, so a `powershell`
 entry is inert under `provision.ps1`'s built-in toolchain path. That path
-is not the live one — see
-[Toolchain engine](#toolchain-engine-selecting-the-live-path) — so this is
+is not the live one - see
+[Toolchain engine](#toolchain-engine-selecting-the-live-path) - so this is
 a deliberate non-duplication rather than a gap: a second implementation of
 a toolchain nobody drives through the legacy engine would be dead code to
 maintain.
@@ -581,24 +581,24 @@ which downloads that release's tarball, verifies it against the SHA-256
 the release's own `hashes.sha256` manifest publishes, and stages it under
 the exact name the role pulls by. The Common-Ansible `powershell` role
 composes its archive name from the version and **rejects a loose pin**, so
-unlike the JDK and SDK roles it does no upstream lookup of its own — the
+unlike the JDK and SDK roles it does no upstream lookup of its own - the
 staging step's resolution is its only input, and its only integrity gate.
 
 **Native prerequisites are handled for you.** The tarball carries its own
 .NET runtime but not the platform's ICU libraries, without which `pwsh`
-will not start — and a stock Ubuntu 24.04 image has no ICU at all. The
+will not start - and a stock Ubuntu 24.04 image has no ICU at all. The
 Common-Ansible `powershell` role installs them itself, so a `powershell`
 entry needs **no** companion
 [`toolchains.vmDownloaded.apt`](#the-toolchains-taxonomy-block-sections-2-and-3)
 line. It then runs the freshly installed `pwsh` and fails loudly if the
 interpreter will not start, which turns any prerequisite the role's
-package list missed — a distro bump renames it — into an actionable
+package list missed - a distro bump renames it - into an actionable
 provisioning error rather than an unexplained CI break days later.
 
 ### Optional: copy files to the VM
 
 Add a `files` array to any VM entry to copy arbitrary host files onto the
-VM after cloud-init finishes. Each entry is a `{ source, target }` pair —
+VM after cloud-init finishes. Each entry is a `{ source, target }` pair -
 local Windows path on the host, absolute Linux path on the VM.
 
 ```jsonc
@@ -614,20 +614,20 @@ local Windows path on the host, absolute Linux path on the VM.
 
 | Sub-field | Required | Notes                                                                  |
 |-----------|----------|------------------------------------------------------------------------|
-| `source`  | yes      | Windows path. **Must exist at validation time** — typos fail before any VM work begins. |
+| `source`  | yes      | Windows path. **Must exist at validation time** - typos fail before any VM work begins. |
 | `target`  | yes      | Absolute Linux path on the VM (must start with `/`). Parent directory is created if absent. |
 
 The copy is performed over the same SSH session and host file server used
 by other post-provisioning steps (see [provision.ps1](#provisionps1) step
 10). The actual file transfer is delegated to
-`Infrastructure.HyperV`'s `Copy-VmFiles` cmdlet — the validator that
+`Infrastructure.HyperV`'s `Copy-VmFiles` cmdlet - the validator that
 backs the schema (`Assert-VmFilesField`) also lives there. Both are
 reused by `Infrastructure-Vm-Users` for its own (user-owned) file copies.
-Re-runs overwrite the target file with the current host source —
+Re-runs overwrite the target file with the current host source -
 the user's intent is "this file should look like this".
 
 This in-line copy is one of two interchangeable transports for the same
-`files` array. `provision -SkipFiles` stands it down — that run then copies
+`files` array. `provision -SkipFiles` stands it down - that run then copies
 nothing, and the Ansible transport is a second command you run yourself. See
 [File transport](#file-transport-the-two-chains).
 
@@ -637,7 +637,7 @@ no app users exist yet to chown to. Files needing a per-user owner belong
 in `Infrastructure-Vm-Users`'s `files` array, which runs after that step
 creates the users.
 
-`files` is **purely user data** — no install step (JDK, future Maven, …)
+`files` is **purely user data** - no install step (JDK, future Maven, ...)
 reads from these paths. Each install is self-contained. This keeps the
 contract simple: the user owns the target paths and what lives there.
 
@@ -660,12 +660,12 @@ entries can be mixed freely in the same `files` array.
 
 | Sub-field              | Required | Default | Notes                                                                                                  |
 |------------------------|----------|---------|--------------------------------------------------------------------------------------------------------|
-| `pattern`              | yes      | —       | Host-side wildcard accepted by `Get-ChildItem -Path`. Must match at least one file when the transport runs. |
-| `targetDir`            | yes      | —       | Absolute Linux directory on the VM (must start with `/`). Created if absent.                            |
+| `pattern`              | yes      | -       | Host-side wildcard accepted by `Get-ChildItem -Path`. Must match at least one file when the transport runs. |
+| `targetDir`            | yes      | -       | Absolute Linux directory on the VM (must start with `/`). Created if absent.                            |
 | `recurse`              | no       | `false` | Descend into subdirectories of `pattern`'s root.                                                        |
 | `preserveRelativePath` | no       | `false` | Mirror the host subtree under `targetDir` instead of flattening every match to its basename. Useful for a Maven-style tree. |
 
-`source` and `pattern` are mutually exclusive on a single entry — mixing
+`source` and `pattern` are mutually exclusive on a single entry - mixing
 them is a validation error so the intent stays unambiguous. Bulk entries
 land `root:root, 0644`, same as single entries, with the same ownership
 rationale described above.
@@ -673,11 +673,11 @@ rationale described above.
 Each bulk entry runs as its own `Copy-VmFilesByPattern` call, dispatched
 in JSON order alongside any single entries in the same array. Errors
 (zero matches, target-path collisions) are reported per entry, before
-any SSH I/O happens for that entry — so a misspelled pattern names
+any SSH I/O happens for that entry - so a misspelled pattern names
 itself in the failure instead of being lost in a batched run.
 
 The transport is delegated to `Infrastructure.HyperV`'s
-[`Copy-VmFilesByPattern`](https://github.com/Klark-Morrigan/Infrastructure-HyperV/blob/master/Infrastructure.HyperV/Public/FileTransfer/Copy-VmFilesByPattern.ps1) —
+[`Copy-VmFilesByPattern`](https://github.com/Klark-Morrigan/Infrastructure-HyperV/blob/master/Infrastructure.HyperV/Public/FileTransfer/Copy-VmFilesByPattern.ps1) -
 see its notes for the exact wildcard semantics (including the zero-match
 and target-collision pre-flight errors raised before any SSH I/O).
 
@@ -712,23 +712,23 @@ that unit.
 | Sub-field           | Required | Notes                                                                                                                                                              |
 |---------------------|----------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `blockName`         | yes      | Sentinel name for the managed block (`# BEGIN <blockName>` / `# END <blockName>`). Operator-chosen so multiple consumers (this provisioner, Vm-Users, ...) can coexist. Validated against `^[A-Za-z0-9._ -]+$`, 1-128 chars, no leading / trailing whitespace. |
-| `entries`           | yes      | Array of `{ name, value }` pairs. May be empty — see the removal note below.                                                                                       |
+| `entries`           | yes      | Array of `{ name, value }` pairs. May be empty - see the removal note below.                                                                                       |
 | `entries[].name`    | yes      | POSIX identifier (`^[A-Za-z_][A-Za-z0-9_]*$`). Unique across entries.                                                                                              |
 | `entries[].value`   | yes      | Non-empty, no `\n` / `\r` / `\0`. Written as `NAME="VALUE"` with `"` and `\` escaped.                                                                              |
 
-Lines outside the managed block — Ubuntu's default `PATH=...`, any
-operator additions, other consumers' blocks — are preserved
+Lines outside the managed block - Ubuntu's default `PATH=...`, any
+operator additions, other consumers' blocks - are preserved
 byte-for-byte across re-runs. The file's ownership and mode stay
 `root:root, 0644`, the only mode `pam_env` reliably reads.
 
-Omitting `envVars` on a subsequent run is a **no-op** — the previously
+Omitting `envVars` on a subsequent run is a **no-op** - the previously
 written block stays put. To remove the block explicitly, set
 `entries: []` on the same VM entry and re-run `provision.ps1`; the
 transport treats an empty array as "remove this managed block". Same
 explicit-removal model as the JDK `uninstall` flag.
 
 The transport is delegated to `Infrastructure.HyperV`'s
-[`Set-VmEnvironmentVariables`](https://github.com/Klark-Morrigan/Infrastructure-HyperV/blob/master/Infrastructure.HyperV/Public/EnvVars/Set-VmEnvironmentVariables.ps1) —
+[`Set-VmEnvironmentVariables`](https://github.com/Klark-Morrigan/Infrastructure-HyperV/blob/master/Infrastructure.HyperV/Public/EnvVars/Set-VmEnvironmentVariables.ps1) -
 see its notes for the exact managed-block, atomic-write, and
 skip-unchanged semantics.
 
@@ -812,24 +812,24 @@ and kernel-naming changes:
 
 **Cloud-init payload.** The router seed ISO lands:
 
-- `/etc/netplan/99-router.yaml` — both NICs, match-by-MAC, with
+- `/etc/netplan/99-router.yaml` - both NICs, match-by-MAC, with
   `set-name: ext0 / priv0`.
-- `/etc/sysctl.d/99-router.conf` — `net.ipv4.ip_forward = 1`.
-- `/etc/nftables.conf` — `inet filter forward` chain allowing `priv0 -> ext0` (new connections) and `ext0 -> priv0` (established/related only),
+- `/etc/sysctl.d/99-router.conf` - `net.ipv4.ip_forward = 1`.
+- `/etc/nftables.conf` - `inet filter forward` chain allowing `priv0 -> ext0` (new connections) and `ext0 -> priv0` (established/related only),
   plus `ip nat postrouting` with `oifname "ext0" masquerade`.
   The `input` chain drops by default.
   On `ext0` it admits SSH and ping only from the management host (the configured `gateway`, which is the ICS host),
   because the router's sshd takes password logins and the host forwards between its Wi-Fi and this switch.
   `priv0` stays open to the workloads behind it.
   A router built from an earlier seed is brought up to date with [Update-RouterFirewall.ps1](#update-routerfirewallps1).
-- `/etc/dnsmasq.d/router.conf` — dnsmasq bound to `priv0` and the
+- `/etc/dnsmasq.d/router.conf` - dnsmasq bound to `priv0` and the
   configured `privateIpAddress`, `no-resolv`, upstream resolver =
   the VM's own `dns`.
-- `packages: nftables, dnsmasq` — installed via `apt` on first boot
+- `packages: nftables, dnsmasq` - installed via `apt` on first boot
   (the router has real upstream egress as soon as `netplan apply`
   runs, so `apt-get update` works).
-- `runcmd:` `netplan apply` → `sysctl --system` →
-  `systemctl enable --now nftables.service` →
+- `runcmd:` `netplan apply` -> `sysctl --system` ->
+  `systemctl enable --now nftables.service` ->
   `systemctl enable --now dnsmasq.service`, with diagnostic dumps
   before and after `netplan apply` (`/etc/netplan/` listing +
   contents, `netplan get`, `networkctl`, `ip -4 addr`/`route`).
@@ -849,10 +849,10 @@ and kernel-naming changes:
   `Private`-type switch with that name already exists, rejected if
   the existing switch is `Internal` or `External`).
 - Re-running `provision.ps1` against an already-provisioned router VM
-  takes the normal "existing VM" path — no destructive re-creation.
+  takes the normal "existing VM" path - no destructive re-creation.
 
 **Restrictions.** Router VMs do not accept `javaDevKit`, `dotnetSdk`,
-`dotnetTools`, or `powershell` blocks. The router is intentionally minimal — its only
+`dotnetTools`, or `powershell` blocks. The router is intentionally minimal - its only
 software is `nftables` and `dnsmasq`. Surfacing the rejection at
 schema-time keeps a stray toolchain entry from silently flowing
 through reconcile and installing a JDK on the gateway.
@@ -887,16 +887,16 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
 1. Validates all required fields.
 2. Classifies each entry as **new** (no Hyper-V VM with this `vmName`
    exists AND the `ipAddress` is silent), **existing** (Hyper-V VM
-   exists AND the `ipAddress` responds — the VM is up), or **skipped**
+   exists AND the `ipAddress` responds - the VM is up), or **skipped**
    (any other combination). New VMs get the full destructive pipeline;
-   existing VMs are *reconciled* — only the idempotent additive steps
+   existing VMs are *reconciled* - only the idempotent additive steps
    (host-side acquisitions and post-provisioning) run, so adding
    `javaDevKit` / `files` / etc. to a VM definition and re-running
    `provision.ps1` pushes the change without re-creating the VM. The
    two skipped cases get a warning explaining why:
-   - VM is absent but the IP responds → static-IP conflict with an
+   - VM is absent but the IP responds -> static-IP conflict with an
      unknown machine.
-   - VM exists but the IP does not respond → VM is offline; start it
+   - VM exists but the IP does not respond -> VM is offline; start it
      and re-run.
 
    The steps below note which classifications they apply to.
@@ -904,9 +904,9 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
    from the Ubuntu CDN into `vhdPath` once per `ubuntuVersion`, converts
    it to `.vhdx`, and caches it. On first download it also patches the
    base image via WSL2 to enable the NoCloud cloud-init datasource
-   (required for Hyper-V — the Azure image ships with Azure-only
+   (required for Hyper-V - the Azure image ships with Azure-only
    datasource config). Subsequent runs reuse the cached, patched base
-   image — no re-download or re-patch.
+   image - no re-download or re-patch.
 4. **(new VMs only)** Copies the base image to a per-VM disk
    (`{vmName}.vhdx`) and resizes it to `diskGB`.
 5. **(new AND existing VMs)** Runs host-side acquisitions for each VM
@@ -914,7 +914,7 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
    dispatches one acquirer per opt-in field:
    - **`javaDevKit`** acquires the requested Temurin tarball into
      `vhdPath` (see [Optional: install a JDK](#optional-install-a-jdk)).
-     Skipped when `javaDevKit` is `null` or `[]` — the reconciler's
+     Skipped when `javaDevKit` is `null` or `[]` - the reconciler's
      "ensure none installed" signal needs no tarball.
    - **`dotnetSdk`** acquires the requested .NET SDK tarball into the
      same `vhdPath` cache as JDK tarballs, using the same
@@ -959,7 +959,7 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
       IP-collision check.
    2. **External + Private switch ensures** (the preflight's first
       check is "switch exists").
-   3. **`Assert-HostNetworkPreflight`** — throws when any check in the
+   3. **`Assert-HostNetworkPreflight`** - throws when any check in the
       [`Test-HostNetworkPreflight.ps1`](#test-hostnetworkpreflightps1)
       table fails; that section is the one list of them, and the manual
       entry point for the same checks. The network profile and the ICS
@@ -972,7 +972,7 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
       operator's call - and `-AllowInternetRouteFault` downgrades it to
       a WARN.
    4. **Router-IP discovery** for existing routers
-      (`Resolve-ExistingRouterIp` — looks up the IP via Hyper-V
+      (`Resolve-ExistingRouterIp` - looks up the IP via Hyper-V
       KVP; new-state routers get theirs at step 8's create-vm.ps1
       KVP discovery, then a follow-up portproxy pass closes the
       loop).
@@ -1024,13 +1024,13 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
       entries to the Ansible transport if you go on to run it - see
       [File transport](#file-transport-the-two-chains).
     - **`javaDevKit`** is now reconciler-owned (see the Reconciler
-      subsection below) — the JDK provider extracts the prefetched
+      subsection below) - the JDK provider extracts the prefetched
       Temurin tarball into `/opt/jdk-{vendor}-{resolvedVersion}/`,
       writes `/etc/profile.d/jdk.sh`, wires `/usr/local/bin` symlinks
       for every JDK binary, and records all owned paths in a sidecar
       manifest (see [Optional: install a JDK](#optional-install-a-jdk)).
       Setting the field to `null` or `[]` drives the manifest-based
-      removal — see [Removing a JDK](#removing-a-jdk).
+      removal - see [Removing a JDK](#removing-a-jdk).
     - **`envVars`** writes a sentinel-delimited managed block of
       `NAME="VALUE"` lines into `/etc/environment` via
       `Set-VmEnvironmentVariables` (see
@@ -1039,7 +1039,7 @@ Reads `VmProvisionerConfig` from the vault and for each VM definition:
       content one of the earlier steps placed is referencing something
       that already exists when the file is rewritten.
 
-    Each step is self-contained — no step consumes files left by another
+    Each step is self-contained - no step consumes files left by another
     step. Adding a new step (e.g. Maven) is a one-function addition with
     one dispatch line in `Invoke-VmPostProvisioning`. Skipped silently
     for VMs that have no opt-in fields - or whose only opt-in fields are
@@ -1062,14 +1062,14 @@ parallel with the `files` / `javaDevKit` / `envVars` branches. For each
 VM the orchestrator:
 
 1. Calls `Initialize-VmManifestStore` once, creating
-   `/var/lib/infra-provisioner/manifests/` (root:root, 0755) — the
+   `/var/lib/infra-provisioner/manifests/` (root:root, 0755) - the
    single source of truth for "what is installed by the reconciler
    on this VM".
 2. Calls `Invoke-ToolchainReconciliation` with the array returned by
    `Get-Providers`. Each provider declares the JSON sub-field it
    owns (e.g. `javaDevKit`, `dotnetSdk`) and the four operations
-   — `Get-DesiredVersions`, `Get-InstalledVersions`,
-   `Install-Version`, `Uninstall-Version` — the orchestrator
+   - `Get-DesiredVersions`, `Get-InstalledVersions`,
+   `Install-Version`, `Uninstall-Version` - the orchestrator
    dispatches in JSON-declaration order.
 
 Registered providers (in dispatch order):
@@ -1097,19 +1097,19 @@ and dispatches the matching nested provider's `Uninstall-Version`
 first, so a child install that lives under the parent's install
 dir is torn down before its host directory disappears. Every
 other operation (install, standalone uninstall, diff/NoOp) goes
-through the main loop, including for nested providers — so a
+through the main loop, including for nested providers - so a
 child install fires even when the parent's diff is a NoOp. A
 child entry that names an unregistered provider produces a
 warning and leaves the child in place rather than blocking the
 parent's removal forever. The first real consumer of this
 contract is `DotnetToolsProvider` (global `dotnet` nuget tools
-nested under `DotnetSdkProvider`) — see
+nested under `DotnetSdkProvider`) - see
 [feature 43](docs/dev/implementation/43%20-%20dotnet%20nuget/).
 
 **Guest layout for `dotnetTools`.** Tools install system-wide
 under `/usr/local/share/dotnet/tools/` (the `--tool-path` argument
 to `dotnet tool install`). Each installed tool's commands are
-discovered by parsing `dotnet tool list --tool-path …` output and
+discovered by parsing `dotnet tool list --tool-path ...` output and
 surfaced as symlinks under `/usr/local/bin/{cmd}` so non-login
 shells (sshd command exec, systemd units, cron) find them without
 sourcing `/etc/profile.d/`. Login shells pick the same dir up
@@ -1143,9 +1143,8 @@ once inside the shim rather than being hand-written at each export site.
 - When `TIMING_TREE_OUTPUT_PATH` is unset (a bare operator run), nothing is
   written and behaviour is unchanged - console report only.
 
-Requires `Common.PowerShell >= 9.3.0` (the release that added
-`Export-PhaseTimingTreeIfRequested`); the bootstrap floor in
-`Install-ModuleDependencies.ps1` pins it.
+Requires `Common.PowerShell >= 9.3.0`, the release that added `Export-PhaseTimingTreeIfRequested`;
+`Install-CommonPowerShellModule` installs at least that version.
 
 ---
 
@@ -1159,17 +1158,25 @@ change (switch recreate, ICS toggle, Wi-Fi LAN change).
 .\scripts\Test-HostNetworkPreflight.ps1
 ```
 
-Thin wrapper around `Assert-HostNetworkPreflight` that
-`provision.ps1`'s `Host network preflight` phase already fires automatically as the very first network operation, before any disk acquisition or VM
-creation. Surfaces the same checks as a standalone command so the
-operator can confirm a clean host without committing to a full
-provisioning run.
+It runs the checks `provision.ps1` runs in its `Host network preflight` phase,
+as a standalone command,
+so the operator can confirm a clean host without committing to a full provisioning run.
+The script hands over to `Invoke-HostNetworkPreflightCheck`, which runs `Assert-HostNetworkPreflight`.
 
-Before the checks it installs any PowerShell module the provisioner needs that is missing or below its required version,
-through `Install-ModuleDependencies.ps1`.
-A host that already has them makes no network call.
+Before the checks it installs the `Infrastructure.Network.Windows` version the provisioner requires,
+when the host does not have it.
+A host that already has it makes no network call.
 
-**Checks (PASS / WARN / FAIL inline; non-zero exit on any FAIL):**
+**Exit codes: three, not two**, so "the host is broken" and "I could not look" are never confused;
+they call for entirely different actions:
+
+| Code | Meaning |
+|---|---|
+| `0` | The host passed every check |
+| `1` | The host is **faulty**: a check reported FAIL, or the relay could not be re-laid after a repair |
+| `2` | The preflight **could not run**: the module could not be installed, or the preflight broke before a verdict. Says nothing about the host |
+
+**Checks (PASS / WARN / FAIL inline):**
 
 | # | Check | Smoking-gun failure mode it catches |
 |---|---|---|
@@ -1198,50 +1205,54 @@ A host that already has them makes no network call.
 
 ## Test-RouterAccess.ps1
 
-Read-only check that the controller can actually reach the router VM over
-the host SSH relay. Run it when an Ansible flow reports UNREACHABLE, or
-after any host networking change (ICS toggle, switch recreate, host
-reboot, Wi-Fi LAN change).
+Check that the controller can actually reach the router VM over the host SSH relay.
+It is read-only toward the host network: it changes no relay, rule or adapter.
+Run it when an Ansible flow reports UNREACHABLE,
+or after any host networking change (ICS toggle, switch recreate, host reboot, Wi-Fi LAN change).
 
 ```powershell
 .\scripts\Test-RouterAccess.ps1
 ```
 
+Before the check it installs the `Infrastructure.Network.Windows` version the provisioner requires,
+when the host does not have it.
+A host that already has it makes no network call.
+
 **Why this exists as a separate check.** Every flow that reaches a
 workload tunnels through the router as an SSH jump host, and from WSL
 that hop runs over a host-side `netsh portproxy`. The host-side network
-preflight checks the host's own networking — switch, vNIC, route,
-profile, ICS DNS — and none of those touch that hop, so a stale relay
+preflight checks the host's own networking - switch, vNIC, route,
+profile, ICS DNS - and none of those touch that hop, so a stale relay
 passes preflight as "host network preflight OK" while every controller
-flow fails. Until now the relay was only ever *repaired*, blind and
-unconditionally, by `Test-HostNetworkPreflight.ps1 -AutoRepair`; nothing
-could report that it had been broken.
+flow fails.
+`Test-HostNetworkPreflight.ps1 -AutoRepair` re-lays the relay without looking at it first,
+so this check is the one thing that reports a broken relay.
 
 **What a failure means.** The result separates the two diagnoses:
 
 | Stage | Meaning | Fix |
 |---|---|---|
-| `Connect` | Nothing listening on the port — the portproxy is absent | Re-lay the relay |
-| `Banner` | Listening but not forwarding — the stale-generation signature (an ICS toggle strands iphlpsvc on the previous Internal-vSwitch network), *or* the router VM is down | Re-lay the relay; if that does not fix it, check the router is running |
+| `Connect` | Nothing listening on the port - the portproxy is absent | Re-lay the relay |
+| `Banner` | Listening but not forwarding - the stale-generation signature (an ICS toggle strands iphlpsvc on the previous Internal-vSwitch network), *or* the router VM is down | Re-lay the relay; if that does not fix it, check the router is running |
 
 Repair is `.\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair`.
 
-**Exit codes — three, not two**, so "the relay is broken" and "I could not
+**Exit codes - three, not two**, so "the relay is broken" and "I could not
 look" are never confused; they call for entirely different actions:
 
 | Code | Meaning |
 |---|---|
 | `0` | Healthy |
-| `1` | The relay is **broken** — the probe ran and reported a fault |
-| `2` | The check **could not run** — the `Infrastructure.Network.Windows` floor is missing. Says nothing about the relay |
+| `1` | The relay is **broken** - the probe ran and reported a fault |
+| `2` | The check **could not run** - the `Infrastructure.Network.Windows` version it needs could not be installed, or the check broke before a verdict. Says nothing about the relay |
 
-Without the split, a missing module would report as a broken relay and
+Without the split, a failed install would report as a broken relay and
 send an operator off to repair host networking that was never at fault.
 
 **This does not gate any automated flow, on purpose.** Common-Ansible
-already asserts the same hop for every Ansible flow —
-`_run-playbook.sh` → `resolve_router` →
-`ops/virtual-machines/_assert-router-reachable.sh` — and does it
+already asserts the same hop for every Ansible flow -
+`_run-playbook.sh` -> `resolve_router` ->
+`ops/virtual-machines/_assert-router-reachable.sh` - and does it
 WSL-side with the same `nc` + `ssh` the ProxyCommand uses, so it also
 traverses the Windows Firewall that a host-side loopback probe cannot.
 That is the stronger check, it already covers the users / runners /
@@ -1252,19 +1263,19 @@ that bash probe cannot reach:
 
 - an operator at a prompt;
 - `ensure-vms-ready.ps1`, which calls the cmdlet directly. Without it
-  that script could report every VM Ready — and exit 0 — while every
+  that script could report every VM Ready - and exit 0 - while every
   flow depending on the relay was broken; and
 - `Stage-ToolchainArtifacts.ps1`, as a pre-check at the very top of
   `Invoke-ToolchainStaging`.
 
-**Why staging pre-checks it.** Nothing staging does needs the relay — it
+**Why staging pre-checks it.** Nothing staging does needs the relay - it
 is all host-side vault reads, upstream metadata calls, downloads and
 checksums. But it is the step that runs *first*, and the bridge's assert
 fires later, during dispatch. Without the pre-check a dead relay costs a
 fleet's worth of upstream round trips and artifact hashing before
 anything notices. The check lives there rather than in the bash wrapper
 because that script is already PowerShell holding an open vault session,
-so it adds no process hop and no second vault read — and it fails before
+so it adds no process hop and no second vault read - and it fails before
 the staging directory is even created.
 
 It is deliberately *not* fatal when it cannot run. A missing module floor
@@ -1370,18 +1381,18 @@ manual shutdown, or a Hyper-V "Saved" state caused by a host power event.
 
 Reads the same `VmProvisionerConfig` from the vault and for each VM calls
 `Start-VmIfStopped` from
-[Infrastructure-HyperV](https://github.com/Klark-Morrigan/Infrastructure-HyperV) —
+[Infrastructure-HyperV](https://github.com/Klark-Morrigan/Infrastructure-HyperV) -
 see that repo for the per-VM state-machine contract (`Off` -> Started,
 `Saved` -> Resumed, `Running` -> AlreadyRunning, transient states throw).
 
-**Idempotency** — re-running with no external state change is a true no-op:
+**Idempotency** - re-running with no external state change is a true no-op:
 every VM reports `AlreadyRunning`, exit code 0, no Hyper-V state change.
 
-**Per-VM failure policy** — a single bad VM (unknown to Hyper-V, in a
+**Per-VM failure policy** - a single bad VM (unknown to Hyper-V, in a
 transient state, etc.) does not strand the rest of the list. Each failure
 is recorded and surfaced after the loop with the upstream reason; the
 script exits 1 if any failure was recorded and 0 otherwise. Exit code is
-the only programmatic signal — the script does not throw past the loop.
+the only programmatic signal - the script does not throw past the loop.
 
 The script does **not** open an SSH session, start the host file server,
 or run any post-provisioning step. "Power on" is a distinct concern from
@@ -1403,37 +1414,37 @@ then waits until each one is actually reachable over SSH.
 .\hyper-v\ubuntu\PowerShell\ensure-vms-ready.ps1 -SecretSuffix Production
 ```
 
-**What "ready" means** — powered on, booted, and answering an `SSH-`
+**What "ready" means** - powered on, booted, and answering an `SSH-`
 banner on port 22. It is *reachability*, not a credentialed login: the
 script confirms the SSH daemon is up, not that a given account can log
 in. Reachability is delegated to the shared `Wait-VmSshAccessible`
 helper that `provision.ps1` uses, so this script and provisioning agree
 on the definition.
 
-**Router-first ordering** — VMs are grouped by environment (one Private
+**Router-first ordering** - VMs are grouped by environment (one Private
 switch per environment). Within each environment the **router is readied
 before its workloads**: a workload sits on a private switch the host has
 no route to, so it is only reachable by tunnelling through a live router
 acting as its SSH jump host. A router that fails power-on or never
-answers **short-circuits its workloads** — they are reported
+answers **short-circuits its workloads** - they are reported
 `Unreachable (router not ready)` without a wasted tunnel attempt.
 Standalone VMs (an environment with no router) are probed directly.
 Environments are independent: a dead router in one does not stop another
 from being readied.
 
-**Per-VM failure policy** — one bad VM never strands the rest. Power-on
+**Per-VM failure policy** - one bad VM never strands the rest. Power-on
 failures, router failures, and per-VM readiness timeouts are recorded and
 folded into a final aggregate line
 (`Ready: N, Unreachable: M, Power-on failed: K`). The script exits 1 if
 any VM is not `Ready` and 0 otherwise; it never throws past the
 orchestration loop. The readiness deadline is deliberately shorter than
-`provision.ps1`'s first-boot budget — an existing VM is only rebooting,
+`provision.ps1`'s first-boot budget - an existing VM is only rebooting,
 not installing.
 
-**Idempotent** — re-running against a fleet that is already up reports
+**Idempotent** - re-running against a fleet that is already up reports
 every VM `Ready`, exit code 0, and changes no Hyper-V state.
 
-Contrast with `start-vms.ps1`: that script is power-on **only** — the
+Contrast with `start-vms.ps1`: that script is power-on **only** - the
 lighter path for an operator about to RDP. Reach for `ensure-vms-ready.ps1`
 when you (or automation) need the fleet actually reachable over SSH.
 
@@ -1493,7 +1504,7 @@ Reads the same `VmProvisionerConfig` from the vault and for each VM definition:
    with exponential backoff (capped at 30 s) via `Invoke-WithRetry` from
    `Common.PowerShell` using the file-lock retry strategy. If the file is
    still locked after all retries the script throws with the path identified
-   — re-running after a few seconds retries the deletion.
+   - re-running after a few seconds retries the deletion.
 4. Deletes the seed ISO (`{vmName}-seed.iso`) in `vmConfigPath` if present.
    `provision.ps1` removes it after first boot, so absence is not an error.
 5. Deletes the VM configuration directory (`{vmConfigPath}/{vmName}/`) if
@@ -2222,23 +2233,35 @@ Infrastructure-VM-Provisioner/
 |     |  |- start-vms.ps1       # Entry point - brings provisioned VMs back to Running
 |     |  |- set-env-vars.ps1    # Entry point - the PowerShell env engine standalone; reconciles the declared envVars block without a full provision (peer of ops/provision-env.sh)
 |     |  |- deprovision.ps1     # Entry point - reverses provision.ps1
+|     |  |- Install-ModuleDependencies.ps1  # Dot-sourced by every entry point: loads the install functions and installs every module the provisioner needs
 |     |  |- common/
 |     |  |  |- config/
 |     |  |  |  |- ConvertFrom-VmConfigJson.ps1  # JSON parsing and validation; delegates the optional 'files' array to Infrastructure.HyperV's Assert-VmFilesField
 |     |  |  |  |- Assert-JavaDevKitField.ps1    # Validates optional javaDevKit field
-|     |  |  |  |- Get-NetworkModuleMinimumVersion.ps1 # The one place the Infrastructure.Network.Windows floor is stated; every script that installs or imports the module reads it.
+|     |  |  |  |- Get-NetworkModuleMinimumVersion.ps1 # The one place the lowest Infrastructure.Network.Windows version is stated; the module list and the staging relay check read it.
 |     |  |  |  |- Get-SanitizedVmDisplay.ps1    # Masks password in diagnostic output
 |     |  |  |  |- Group-VmsByEnvironment.ps1    # Per-environment view: groups VM defs by privateSwitchName and partitions each group into RouterVms / WorkloadVms. Single source of truth shared by preflight, provision step 7, and deprovision teardown.
 |     |  |  |  `- Read-VmProvisionerConfig.ps1  # Shared bootstrap helper: vault read + schema validation, reused by provision / start-vms / deprovision
 |     |  |  |- diag/
 |     |  |  |  |- Get-VmDiagFolder.ps1          # Pure helper: the single source of truth for <vhdPath>/diagnostics/<vmName>/<timestamp>/ - every diag artifact (console.log, cloud-init-*.txt, ssh.log, runtime-diag.log) lands at the same path.
 |     |  |  |  `- Invoke-VmRuntimeDiag.ps1      # Host-side + best-effort guest-side runtime snapshot. Auto-fires from create-vm.ps1's wait-for-SSH and router-side reachability timeout paths. Manual entry point: scripts\Get-VmRuntimeDiag.ps1.
+|     |  |  |- modules/                         # Installing and loading the PowerShell modules the provisioner needs; one function per file
+|     |  |  |  |- Get-LoadedModuleLabel.ps1             # A module's name and loaded version, for the line an install step logs.
+|     |  |  |  |- Get-NewestInstalledModule.ps1         # The highest installed version of a module: the one an import would load.
+|     |  |  |  |- Get-ProvisionerModuleRequirements.ps1 # The one list of PSGallery modules the provisioner installs, in order, each with its lowest version and why.
+|     |  |  |  |- Import-ModuleInstallFunctions.ps1     # The one list of files the install needs. Dot-sourced by Install-ModuleDependencies.ps1 and the manual checks.
+|     |  |  |  |- Install-CommonPowerShellModule.ps1    # Installs Common.PowerShell first, since it supplies Invoke-ModuleInstall, and leaves one version loaded.
+|     |  |  |  |- Install-NetworkModuleOrWarn.ps1       # Installs the network module for a manual check; reports a failed install instead of throwing it.
+|     |  |  |  |- Install-NuGetPackageProvider.ps1      # Installs the NuGet package provider when it is missing or too old.
+|     |  |  |  |- Install-PowerShellCommonWithRetry.ps1 # Install-Module for Common.PowerShell with a doubling wait between attempts.
+|     |  |  |  `- Install-ProvisionerModules.ps1        # Installs and loads every listed module, or only the ones an entry point names.
 |     |  |  `- network/
 |     |  |     |- preflight/
 |     |  |     |  |- Assert-HostNetworkPreflight.ps1   # Orchestrator: reads the host state once (switch, vEthernet, its IPv4) and routes every check's findings into one accumulator. Throws on FAIL via Assert-PreflightFindings. Gate at provision.ps1 step 4; manual entry: scripts\Test-HostNetworkPreflight.ps1. The checks are tabled under Test-HostNetworkPreflight.ps1 above.
 |     |  |     |  |- Assert-PreflightFindings.ps1      # Multi-line throw collector: consolidates every FAIL finding into one operator-facing error.
+|     |  |     |  |- Get-PreflightFailureErrorId.ps1   # The error ID that collector throws with, so a caller can tell a failed check from a preflight that broke.
 |     |  |     |  |- Import-PreflightFunctions.ps1     # The one list of files the preflight needs. Dot-sourced by provision.ps1, the manual entry point and the orchestrator's tests.
-|     |  |     |  |- Invoke-HostNetworkPreflightCheck.ps1 # The manual run: resolves the WAN adapter, runs the preflight, re-lays the SSH relay after a repair, returns the exit code.
+|     |  |     |  |- Invoke-HostNetworkPreflightCheck.ps1 # The manual run: installs the network module, resolves the WAN adapter, runs the preflight, re-lays the SSH relay after a repair, returns exit code 0 / 1 / 2.
 |     |  |     |  |- New-PreflightFinding.ps1          # The one place a finding (Status / Label / Detail) takes its shape; refuses a status outside PASS, WARN, FAIL.
 |     |  |     |  `- checks/                           # One check per file; each takes the host snapshot it needs and RETURNS findings rather than printing. The loader dot-sources the folder wholesale.
 |     |  |     |     |- Test-ConnectedRouteToSubnet.ps1    # Check 4.
@@ -2250,10 +2273,13 @@ Infrastructure-VM-Provisioner/
 |     |  |     |     |- Test-SwitchMacExpectation.ps1      # Check 3.
 |     |  |     |     `- Test-VmSwitchPresent.ps1           # Check 1.
 |     |  |     |- Assert-WorkloadReachableViaRouter.ps1 # Workload-side reachability gate: SSHs through the router VM jump host to a workload's private IP. Surfaces dead workloads before per-VM dispatch.
+|     |  |     |- Get-DefaultIcsRouterAddress.ps1      # The static address a router VM takes on the ICS network in the documented layout; where the manual preflight re-lays the relay.
+|     |  |     |- Get-HostNetworkRepairCommand.ps1     # The command that repairs the host network and re-lays the relay; every report of a broken relay names it.
 |     |  |     |- Get-IcsHostAddress.ps1               # The address ICS hardcodes for the host side of the network it shares into.
 |     |  |     |- Get-InternetRoute.ps1                # The route Windows would use to reach the internet; hides Find-NetRoute's two-object answer.
+|     |  |     |- Get-RouterSshRelayListenPort.ps1     # The host-side port of the controller -> router SSH relay.
 |     |  |     |- Get-VmAdapterIPv4.ps1                # Pure helper: extracts IPv4 from VMNetworkAdapter objects under StrictMode (PSObject.Properties guard + IPv4 anchor regex).
-|     |  |     |- Invoke-RouterAccessCheck.ps1         # The manual relay check: lists the configured relay, probes it, returns exit code 0 / 1 / 2. Manual entry: scripts\Test-RouterAccess.ps1.
+|     |  |     |- Invoke-RouterAccessCheck.ps1         # The manual relay check: installs the network module, lists the configured relay, probes it, returns exit code 0 / 1 / 2. Manual entry: scripts\Test-RouterAccess.ps1.
 |     |  |     |- Invoke-RouterFirewallUpdate.ps1      # Updates every router in a config: builds its ruleset, pushes it, runs the readiness check. Manual entry: scripts\Update-RouterFirewall.ps1.
 |     |  |     |- Update-RouterFirewallRuleset.ps1     # Replaces a running router's nftables ruleset over SSH: stage, check with nft, back up, load.
 |     |  |     |- Resolve-WanAdapterName.ps1           # The WAN adapter ICS shares: the operator's choice, else the wireless adapter that is Up.
@@ -2327,7 +2353,7 @@ Infrastructure-VM-Provisioner/
 |- Tests/
 |  |- shared/               # Unit tests for shared/ (setup-secrets)
 |  |- PowerShell/           # Mirrors the PowerShell reconciler slice
-|  |  |- common/            # Unit tests for common/ helpers (config, diag, network, power, ssh, ui)
+|  |  |- common/            # Unit tests for common/ helpers (config, diag, modules, network, power, ssh, ui)
 |  |  |- up/                # Unit tests for up/ (config, disk, jdk, dotnet, powershell, seed, network, post, reconciler, vm)
 |  |  `- down/              # Unit tests for down/ (network, vm)
 |  |- scripts/              # Mirrors scripts/: how the manual entry points load their modules
@@ -2338,7 +2364,7 @@ Infrastructure-VM-Provisioner/
 |  |- Run-Tests.ps1                       # Unit-test runner (delegates to Common-PowerShell)
 |  |- Run-IntegrationTests.ps1            # Docker-host integration runner (delegates to Common-PowerShell)
 |  |- Run-IntegrationTests-AgainstDockerTarget.ps1  # Docker-target integration runner
-|  |- Test-HostNetworkPreflight.ps1       # Manual entry point: host-side network sanity-check (Assert-HostNetworkPreflight)
+|  |- Test-HostNetworkPreflight.ps1       # Manual entry point: host-side network sanity-check (Invoke-HostNetworkPreflightCheck)
 |  |- Test-RouterAccess.ps1               # Manual entry point: can the controller reach the router over the host SSH relay (Invoke-RouterAccessCheck)
 |  |- Update-RouterFirewall.ps1           # Manual entry point: push the current ruleset to a running router (Invoke-RouterFirewallUpdate)
 |  |- Get-VmRuntimeDiag.ps1               # Manual entry point: host + guest runtime diag snapshot (Invoke-VmRuntimeDiag)
@@ -2352,7 +2378,7 @@ Infrastructure-VM-Provisioner/
 
 Each scenario follows the `hypervisor/guest-os/` convention. Future scenarios
 (e.g. `hyper-v/windows-server/`, `vmware/ubuntu/`) extend the tree without
-changing the root structure. Each scenario folder is self-contained — its own
+changing the root structure. Each scenario folder is self-contained - its own
 scripts, its own secrets setup, its own README if needed.
 
 Within a scenario, the tree splits into three self-contained slices - the same
@@ -2368,6 +2394,6 @@ flow that bridges to Common-Ansible.
 | Resource | Value  | Reasoning                                                                          |
 |----------|--------|------------------------------------------------------------------------------------|
 | vCPU     | 2      | Realistic minimum with Docker; stack multiple VMs on a well-resourced host         |
-| RAM      | 4 GB   | Leaves headroom for 6–7 VMs on a 64 GB host                                       |
+| RAM      | 4 GB   | Leaves headroom for 6-7 VMs on a 64 GB host                                       |
 | Disk     | 40 GB  | Covers Ubuntu base (~5 GB), runner agent, Docker image cache, and workspace        |
 | OS       | 24.04  | Current LTS; matches the `ubuntu-24.04` GitHub-hosted runner label for parity     |

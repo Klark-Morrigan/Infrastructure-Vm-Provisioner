@@ -72,7 +72,10 @@ BeforeAll {
     # at Wait-VmSshAccessible, which stays an empty stub above so the call
     # resolves to the mocked test-scope function instead of the real probe.
     $ubuntuDir = Join-Path $PSScriptRoot '..\..\hyper-v\ubuntu\PowerShell'
+    # The repair command is a constant with no decision in it, so its real
+    # file is copied as well.
     foreach ($rel in @(
+        'common\network\Get-HostNetworkRepairCommand.ps1',
         'common\ssh\Invoke-VmReadinessWait.ps1',
         'common\ssh\Resolve-VmReadinessStatus.ps1'
     )) {

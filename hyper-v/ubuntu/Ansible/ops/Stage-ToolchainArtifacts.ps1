@@ -105,8 +105,10 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\..\PowerShell\common\config\Read-VmProvisionerConfig.ps1"
 . "$PSScriptRoot\ConvertTo-PerVmToolchainConfig.ps1"
 
-# The Infrastructure.Network.Windows floor the relay check imports at.
+# The Infrastructure.Network.Windows floor the relay check imports at,
+# and the port it looks for the relay on.
 . "$PSScriptRoot\..\..\PowerShell\common\config\Get-NetworkModuleMinimumVersion.ps1"
+. "$PSScriptRoot\..\..\PowerShell\common\network\Get-RouterSshRelayListenPort.ps1"
 
 # ---------------------------------------------------------------------------
 # Get-ToolchainArrayField
@@ -340,41 +342,33 @@ function Resolve-NugetPackageHash {
 #   the contract.
 # ---------------------------------------------------------------------------
 # Assert-RouterRelayForStaging
-#   Fails the staging run before it resolves or downloads anything when the
-#   controller -> router SSH relay is already known to be broken.
 #
-#   WHY HERE. Everything this script does is host-side - vault read, upstream
-#   metadata calls, downloads, checksums - so none of it needs the relay. The
-#   playbook that follows needs it for every host, and Common-Ansible's own
-#   WSL-side probe (ops/virtual-machines/_assert-router-reachable.sh, via
-#   _run-playbook.sh -> resolve_router) is the gate that catches it. But that
-#   fires inside dispatch, which is AFTER this script has already spent a
-#   fleet's worth of upstream round trips and hashing. Checking at the top of
-#   the one step that runs first, and that is already PowerShell holding an
-#   open vault session, costs no extra process hop and no extra vault read.
+#   Fails the staging run, before it resolves or downloads anything, when the
+#   controller -> router SSH relay is known to be broken.
 #
-#   WHY THE PORTPROXY IS THE APPLICABILITY SIGNAL. A direct/standalone estate
-#   lays no relay, so there is nothing to verify; the presence of a portproxy
-#   entry is what says the jump topology is in use. Same "gated on the thing
-#   existing" shape the runner flow's docker assert uses. A routed estate whose
-#   relay was never laid at all is skipped here and caught by the bridge - a
-#   false negative that costs the staging run, never a wrong answer.
+#   Staging itself runs on the host and needs no relay.
+#   The playbook that follows needs it for every host, and its own gate
+#   (Common-Ansible's WSL-side probe) fires only at dispatch:
+#   after staging has spent a fleet's worth of upstream calls and hashing.
 #
-#   WHY A MISSING MODULE DOES NOT FAIL THE RUN. The floor
-#   (Get-NetworkModuleMinimumVersion) not being installed says nothing
-#   about the relay. Treating it as a fault would let a dependency gap take
-#   toolchain provisioning down - the tooling failing closed over itself
-#   rather than over the estate. It warns and proceeds; the bridge still gates
-#   the dispatch, so only the early exit is forfeited.
+#   Checked only when a portproxy entry exists on the port.
+#   An estate without a router lays no relay, so there is nothing to verify.
+#   A routed estate whose relay was never laid is skipped too;
+#   the playbook's gate still catches it, at the cost of the staging run.
 #
-#   Narration goes to stderr because stdout carries this script's KEY=value
-#   contract.
+#   A module that cannot be loaded is warned about, not thrown:
+#   it says nothing about the relay, and must not take toolchain provisioning
+#   down. Only the early exit is lost.
+#
+#   The module is imported here and never installed:
+#   an install prints to stdout, which carries this script's KEY=value
+#   contract. For the same reason every line here goes to stderr.
 # ---------------------------------------------------------------------------
 function Assert-RouterRelayForStaging {
     [CmdletBinding()]
     param(
-        # Must match the port Set-RouterSshRelay laid; both default to 2222.
-        [Parameter()] [int] $ListenPort = 2222
+        # Must match the port Set-RouterSshRelay laid the relay on.
+        [Parameter()] [int] $ListenPort = (Get-RouterSshRelayListenPort)
     )
 
     $minimumVersion = Get-NetworkModuleMinimumVersion

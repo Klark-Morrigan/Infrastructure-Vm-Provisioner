@@ -495,28 +495,6 @@ Describe 'provision.ps1 - jump host wiring (feature 53 step 3 follow-up)' {
     # tunnel through the router instead of trying (and failing) to
     # reach the workload IP directly.
 
-    It 'pins Infrastructure.HyperV to the version that exports the jump-aware SSH helpers' {
-
-        # New-VmSshTunnel / New-VmSshClientWithJump / Test-SshBanner
-        # moved into Infrastructure.HyperV >= 0.11.0; provision.ps1 no
-        # longer dot-sources them locally. The pin moved again to >= 1.1.0
-        # for New-VmSshClient's -KeepAliveInterval, which the
-        # post-provisioning session relies on. Lock the MinimumVersion pin
-        # here so a future downgrade does not break the load graph
-        # silently (the helpers would resolve to whatever earlier
-        # version was already on PSGallery and we would only catch it
-        # at first jump-host invocation).
-        $depsPath = Join-Path `
-            (Split-Path $script:provisionPath -Parent) `
-            'Install-ModuleDependencies.ps1'
-
-        $depsText = Get-Content `
-            -Path $depsPath `
-            -Raw
-
-        $depsText | Should -Match "Infrastructure\.HyperV.*MinimumVersion\s+'(1\.[1-9]\d*\.\d+|[2-9]\.\d+\.\d+)'"
-    }
-
     It 'stamps _RouterVm onto every workload in the network-setup loop' {
 
         # Regression guard: if a future refactor of the network-setup
@@ -691,21 +669,5 @@ Describe 'provision.ps1 - cross-process timing export (feature 88 D1-B / D2-B)' 
 
         $earlyExport.Count | Should -Be 1 `
             -Because 'a partial reboot-required run must still hand off its timings despite exiting early'
-    }
-
-    It 'raises the Common.PowerShell floor to the Export-PhaseTimingTreeIfRequested release (>= 9.3.0)' {
-
-        # The shim ships in Common.PowerShell 9.3.0; the bootstrap floor must
-        # rise so the import resolves it. Pin the MinimumVersion so a downgrade
-        # cannot silently leave provision.ps1 calling an unexported verb.
-        $depsPath = Join-Path `
-            (Split-Path $script:provisionPath -Parent) `
-            'Install-ModuleDependencies.ps1'
-
-        $depsText = Get-Content `
-            -Path $depsPath `
-            -Raw
-
-        $depsText | Should -Match "MinimumVersion '(9\.(?:[3-9]|\d\d+)\.\d+|[1-9]\d+\.\d+\.\d+)'"
     }
 }

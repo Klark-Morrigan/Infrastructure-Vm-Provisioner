@@ -2,8 +2,9 @@
 .NOTES
     Do not run this file directly. It is intended to be dot-sourced by
     deprovision.ps1, which is responsible for also dot-sourcing
-    common/network/Remove-LegacySingletonNat.ps1 so the shared cleanup
-    helper is in scope when this function runs.
+    common/network/Remove-LegacySingletonNat.ps1 and
+    common/network/Get-RouterSshRelayListenPort.ps1 so both are in scope
+    when this function runs.
 #>
 
 # ---------------------------------------------------------------------------
@@ -53,11 +54,10 @@ function Invoke-NetworkTeardown {
         [Parameter()]
         [string] $RouterExternalIp,
 
-        # Listen port of the portproxy relay and its firewall rule. Matches
-        # Set-RouterSshPortProxy's default; only consulted when
-        # $RouterExternalIp is supplied.
+        # Listen port of the portproxy relay and its firewall rule.
+        # Only consulted when $RouterExternalIp is supplied.
         [Parameter()]
-        [int] $PortProxyListenPort = 2222
+        [int] $PortProxyListenPort = (Get-RouterSshRelayListenPort)
     )
 
     Write-Host ""

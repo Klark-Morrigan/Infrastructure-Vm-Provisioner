@@ -70,6 +70,7 @@ $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot\common\config\Group-VmsByEnvironment.ps1"
 . "$PSScriptRoot\common\config\Read-VmProvisionerConfig.ps1"
+. "$PSScriptRoot\common\network\Get-HostNetworkRepairCommand.ps1"
 . "$PSScriptRoot\common\network\Resolve-ExistingRouterIp.ps1"
 . "$PSScriptRoot\common\power\Invoke-VmFleetPowerOn.ps1"
 . "$PSScriptRoot\common\ssh\Resolve-VmReadinessStatus.ps1"
@@ -235,7 +236,8 @@ if ($anyRoutedEnv -and $anyRouterUp) {
         # line and its own term in the exit expression.
         $relayOk = $false
         Write-Host "  [FAIL] $($relay.Reason)" -ForegroundColor Red
-        Write-Host "  Repair: .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair" `
+        Write-Host `
+            "  Repair: $(Get-HostNetworkRepairCommand)" `
             -ForegroundColor Yellow
     }
 }

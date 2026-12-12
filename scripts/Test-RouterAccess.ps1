@@ -14,10 +14,15 @@
     "Connection timed out during banner exchange" UNREACHABLE with no
     indication of which layer broke. This script answers that in one line.
 
-    READ-ONLY. It moves no state and repairs nothing, so it is safe to run
-    at any time and against a live estate. When it reports a fault, the
-    repair is `Test-HostNetworkPreflight.ps1 -AutoRepair`, which re-lays
-    the relay (among other things).
+    READ-ONLY toward the host network. It changes no relay, rule or adapter
+    and repairs nothing, so it is safe to run at any time and against a live
+    estate. When it reports a fault, the repair is
+    `Test-HostNetworkPreflight.ps1 -AutoRepair`, which re-lays the relay
+    (among other things).
+
+    Before the check it installs the Infrastructure.Network.Windows version
+    the provisioner requires, from PSGallery, when the host does not have it.
+    A host that already has it makes no network call.
 
     WHAT IT PROVES, AND WHAT IT DOES NOT. The probe targets the host-side
     listen endpoint rather than the router's own IP, deliberately:
@@ -34,7 +39,8 @@
       0  healthy
       1  the relay is BROKEN. The probe ran and reported a fault
       2  the check COULD NOT RUN - the Infrastructure.Network.Windows
-         floor is not installed. Says nothing about the relay
+         version it needs could not be installed, or the check broke
+         before a verdict. Says nothing about the relay
 
     No automated flow gates on this today. Every Ansible flow is gated by
     Common-Ansible's own WSL-side probe
@@ -50,7 +56,7 @@
     laid; both default to 2222.
 
 .PARAMETER TimeoutSeconds
-    Budget for the TCP connect and the banner read.
+    Budget for the TCP connect and the banner read. Defaults to 5.
 
 .EXAMPLE
     .\scripts\Test-RouterAccess.ps1
@@ -61,8 +67,8 @@
 
 [CmdletBinding()]
 param(
-    [int] $ListenPort = 2222,
-    [int] $TimeoutSeconds = 5
+    [int] $ListenPort,
+    [int] $TimeoutSeconds
 )
 
 Set-StrictMode -Version Latest
@@ -71,8 +77,11 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $powerShellRoot = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
 
-. (Join-Path $powerShellRoot 'common\config\Get-NetworkModuleMinimumVersion.ps1')
+. (Join-Path $powerShellRoot 'common\modules\Import-ModuleInstallFunctions.ps1')
+. (Join-Path $powerShellRoot 'common\network\Get-HostNetworkRepairCommand.ps1')
+. (Join-Path $powerShellRoot 'common\network\Get-RouterSshRelayListenPort.ps1')
 . (Join-Path $powerShellRoot 'common\network\Invoke-RouterAccessCheck.ps1')
+. (Join-Path $powerShellRoot 'common\ui\Write-CheckCouldNotRunNotice.ps1')
 
 # Only what the operator typed is passed on, so each default has one home.
 exit (Invoke-RouterAccessCheck @PSBoundParameters)

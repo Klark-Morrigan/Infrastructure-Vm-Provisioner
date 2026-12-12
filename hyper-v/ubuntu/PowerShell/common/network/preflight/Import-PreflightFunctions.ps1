@@ -18,12 +18,17 @@ Get-ChildItem "$PSScriptRoot\checks" `
     ForEach-Object { . $_.FullName }
 
 . "$PSScriptRoot\New-PreflightFinding.ps1"
+. "$PSScriptRoot\Get-PreflightFailureErrorId.ps1"
 . "$PSScriptRoot\Assert-PreflightFindings.ps1"
 . "$PSScriptRoot\Assert-HostNetworkPreflight.ps1"
 . "$PSScriptRoot\Invoke-HostNetworkPreflightCheck.ps1"
 
 # Host reads the checks and the manual run lean on.
+. "$PSScriptRoot\..\Get-DefaultIcsRouterAddress.ps1"
 . "$PSScriptRoot\..\Get-IcsHostAddress.ps1"
 . "$PSScriptRoot\..\Get-InternetRoute.ps1"
 . "$PSScriptRoot\..\Get-VmAdapterIPv4.ps1"
 . "$PSScriptRoot\..\Resolve-WanAdapterName.ps1"
+
+# What the manual run reports with when it breaks before a verdict.
+. "$PSScriptRoot\..\..\ui\Write-CheckCouldNotRunNotice.ps1"

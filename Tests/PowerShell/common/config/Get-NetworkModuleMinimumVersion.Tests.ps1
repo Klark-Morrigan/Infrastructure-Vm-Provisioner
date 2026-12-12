@@ -37,20 +37,34 @@ Describe 'Get-NetworkModuleMinimumVersion' {
 
     # One source only helps while every script reads it. A literal version
     # beside the module's name in any of them is the drift this exists to stop.
-    It 'is the only place <Script> states the floor' -ForEach @(
-        @{ Script = 'hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1' }
-        @{ Script = 'hyper-v\ubuntu\Ansible\ops\Stage-ToolchainArtifacts.ps1' }
-        @{ Script = 'hyper-v\ubuntu\PowerShell\common\network\Invoke-RouterAccessCheck.ps1' }
-    ) {
+    #
+    # Every production script is read, not a list of the ones known to load
+    # the module: the script that drifts is the one nobody thought to list.
+    #
+    # The pattern takes both ways of pairing the two: as a command's
+    # -MinimumVersion parameter and as a MinimumVersion entry in a table.
+    It 'is the only place a production script states the floor' {
 
         # ARRANGE
-        $literalFloorPattern = "(?s)Infrastructure\.Network\.Windows'?\s*``?\s*-MinimumVersion\s+'?\d+\.\d+\.\d+"
+        $literalFloorPattern =
+            "(?s)Infrastructure\.Network\.Windows'?\s*``?\s*-?MinimumVersion\s*=?\s*'?\d+\.\d+\.\d+"
+
+        $productionFolders = @(
+            'hyper-v'
+            'scripts')
 
         # ACT
-        $actualText = Get-Content -Path (Join-Path $script:repoRoot $Script) -Raw
+        $actualOffenders = @($productionFolders |
+            ForEach-Object {
+                Get-ChildItem `
+                    -Path (Join-Path $script:repoRoot $_) `
+                    -Filter '*.ps1' `
+                    -Recurse
+            } |
+            Where-Object { (Get-Content -Path $_.FullName -Raw) -match $literalFloorPattern } |
+            ForEach-Object Name)
 
         # ASSERT
-        $actualText | Should -Match 'Get-NetworkModuleMinimumVersion'
-        $actualText | Should -Not -Match $literalFloorPattern
+        $actualOffenders | Should -BeNullOrEmpty
     }
 }

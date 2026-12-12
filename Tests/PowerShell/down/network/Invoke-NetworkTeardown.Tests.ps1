@@ -8,6 +8,9 @@ BeforeAll {
     function Get-VMSwitch         { param([string]$Name, $ErrorAction) }
     function Remove-VMSwitch      { param([string]$Name, [switch]$Force) }
 
+    # The relay's port is a constant with no decision in it, so the real
+    # reader supplies the default.
+    . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\common\network\Get-RouterSshRelayListenPort.ps1"
     . "$PSScriptRoot\..\..\..\..\hyper-v\ubuntu\PowerShell\down\network\teardown-network.ps1"
 
     # Boundary stub for the shared legacy-cleanup helper. Behaviour is

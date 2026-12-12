@@ -50,6 +50,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common\config\Get-SanitizedVmDisplay.ps1"
 . "$PSScriptRoot\common\config\Group-VmsByEnvironment.ps1"
 . "$PSScriptRoot\common\config\Read-VmProvisionerConfig.ps1"
+. "$PSScriptRoot\common\network\Get-RouterSshRelayListenPort.ps1"
 . "$PSScriptRoot\common\network\Remove-LegacySingletonNat.ps1"
 . "$PSScriptRoot\down\vm\remove-vm.ps1"
 . "$PSScriptRoot\down\network\teardown-network.ps1"
