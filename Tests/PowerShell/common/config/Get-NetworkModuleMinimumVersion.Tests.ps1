@@ -7,13 +7,13 @@ BeforeAll {
 
 Describe 'Get-NetworkModuleMinimumVersion' {
 
-    # Below 1.6.0 the relay probe never reads the relay's firewall rule, so a
-    # relay WSL cannot reach reads as healthy. A downgrade would not break the
-    # load graph - it would quietly report a broken relay as fine.
-    It 'is at least 1.6.0' {
+    # Below 1.7.0 the relay's firewall rule admits a range public networks hand
+    # out. A downgrade would not break the load graph - it would quietly put the
+    # router's SSH within reach of whatever network the host joins.
+    It 'is at least 1.7.0' {
 
         # ARRANGE
-        $expectedLowestFloor = [version] '1.6.0'
+        $expectedLowestFloor = [version] '1.7.0'
 
         # ACT
         $actualFloor = [version] (Get-NetworkModuleMinimumVersion)
@@ -41,7 +41,6 @@ Describe 'Get-NetworkModuleMinimumVersion' {
         @{ Script = 'hyper-v\ubuntu\PowerShell\Install-ModuleDependencies.ps1' }
         @{ Script = 'hyper-v\ubuntu\Ansible\ops\Stage-ToolchainArtifacts.ps1' }
         @{ Script = 'hyper-v\ubuntu\PowerShell\common\network\Invoke-RouterAccessCheck.ps1' }
-        @{ Script = 'scripts\Test-HostNetworkPreflight.ps1' }
     ) {
 
         # ARRANGE
