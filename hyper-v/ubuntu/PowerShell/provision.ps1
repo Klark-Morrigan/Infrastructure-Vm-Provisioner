@@ -176,9 +176,10 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\up\seed\Format-CloudInitLiteralBlock.ps1"
 . "$PSScriptRoot\up\seed\Write-VmSeedIso.ps1"
 . "$PSScriptRoot\up\seed\generate-seed-iso.ps1"
+. "$PSScriptRoot\up\seed\Invoke-FleetSeedIsoGeneration.ps1"
 
 # Builders for the router seed's payload. The firewall pair is shared with
-# scripts\Update-RouterFirewall.ps1, which brings a running router up to date.
+# Update-RouterFirewall.ps1, which brings a running router up to date.
 . "$PSScriptRoot\up\seed\Get-RouterManagementAddress.ps1"
 . "$PSScriptRoot\up\seed\New-RouterDnsmasqConf.ps1"
 . "$PSScriptRoot\up\seed\New-RouterNftablesConf.ps1"
@@ -186,8 +187,10 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\up\network\Initialize-ExternalSwitch.ps1"
 . "$PSScriptRoot\up\network\Initialize-PrivateSwitch.ps1"
 . "$PSScriptRoot\up\network\setup-network.ps1"
+. "$PSScriptRoot\up\network\Invoke-HostNetworkSetup.ps1"
 . "$PSScriptRoot\up\vm\Remove-VmSeedIso.ps1"
 . "$PSScriptRoot\up\vm\create-vm.ps1"
+. "$PSScriptRoot\up\vm\Invoke-FleetVmCreation.ps1"
 
 # The five phase-timing verbs (Initialize-PhaseTimings, Invoke-WithPhaseTimer,
 # Add-SubStepDuration, Invoke-WithSubStepTimer, Write-PhaseTimingReport) are the
@@ -316,91 +319,18 @@ try {
 
     # -----------------------------------------------------------------------
     # 4. Host network setup
-    #    Per-env: everything host-side and deterministic that has to be
-    #    in place before any VM-touching work. Hoisted to phase 4 so a
-    #    misconfigured host fails in seconds instead of after disk
-    #    copy + tarball downloads. Order matters:
-    #      a. Legacy NetNat / vNIC cleanup (Invoke-NetworkSetup) FIRST
-    #         so stale state cannot falsely fail the preflight's
-    #         IP-collision check.
-    #      b. External + Private switches before the preflight - the
-    #         preflight's first check is "switch exists".
-    #      c. Assert-HostNetworkPreflight: every check, with auto-repair
-    #         ON (no VMs alive yet, ICS toggle disrupts nothing).
-    #      d. Router-IP discovery (existing-state routers only - new
-    #         routers get their IP at step 8's KVP discovery).
-    #      e. Localhost portproxy 127.0.0.1:2222 -> <routerIp>:22 so
-    #         WSL-based tools (Ansible) can reach the router. Static
-    #         path runs now; the DHCP follow-up runs in step 8 once
-    #         create-vm.ps1 has populated $routerVm.ipAddress.
-    #      f. Workload _RouterVm stamping so step 8's wait-for-SSH
-    #         and step 9's post-provisioning find the jump host.
+    #    Everything on the host a VM depends on: switches, the preflight,
+    #    the SSH relay, and each workload's router. First, so a misconfigured
+    #    host fails before the disk copies and downloads.
     # -----------------------------------------------------------------------
 
-    Invoke-WithPhaseTimer -Name 'Host network setup' -Action {
-
-        foreach ($env in (Group-VmsByEnvironment -VmDefs $vmsToProcess)) {
-
-            if ($env.RouterVms.Count -eq 0) {
-                continue
-            }
-
-            $routerVm = $env.RouterVms[0]
-
-            Invoke-NetworkSetup `
-                -RouterVm $routerVm `
-                -WorkloadVms $env.WorkloadVms
-
-            Initialize-ExternalSwitch `
-                -Name $routerVm.externalSwitchName `
-                -NetAdapterName $routerVm.externalAdapterName
-
-            Initialize-PrivateSwitch -Name $routerVm.privateSwitchName
-
-            # 'gateway' is an optional, kind-specific field: the schema
-            # only populates it when externalDhcp=false (static upstream).
-            # A DHCP router (the default) has no gateway, so read it the
-            # guarded way - an absent value leaves DnsProbeTarget empty
-            # and Assert-HostNetworkPreflight simply skips the DNS-via-ICS
-            # probe. Unconditional $routerVm.gateway tripped StrictMode.
-            $dnsProbeTarget = $routerVm.PSObject.Properties['gateway'] `
-                ? $routerVm.gateway `
-                : $null
-
-            Assert-HostNetworkPreflight `
-                -SwitchName $routerVm.externalSwitchName `
-                -WanAdapterName $routerVm.externalAdapterName `
-                -DnsProbeTarget $dnsProbeTarget `
+    Invoke-WithPhaseTimer `
+        -Name 'Host network setup' `
+        -Action {
+            Invoke-HostNetworkSetup `
+                -VmDefs $vmsToProcess `
                 -AllowInternetRouteFault:$AllowInternetRouteFault
-
-            Resolve-ExistingRouterIp -RouterVm $routerVm
-
-            # Lay the SSH relay. The firewall companion goes down now
-            # regardless (it is independent of the router IP); the
-            # portproxy needs a connect target, so it is laid only once
-            # the IP is known. A DHCP router has no IP yet here - step
-            # 8's post-creation pass adds its portproxy once KVP
-            # discovery populates ipAddress, joining the firewall this
-            # pass pre-laid.
-            if ($routerVm.PSObject.Properties['ipAddress'] -and
-                    $routerVm.ipAddress) {
-
-                Set-RouterSshRelay -ConnectAddress $routerVm.ipAddress
-            } else {
-                Set-RouterSshRelay -FirewallOnly
-            }
-
-            foreach ($workload in $env.WorkloadVms) {
-
-                Add-Member `
-                    -InputObject $workload `
-                    -MemberType NoteProperty `
-                    -Name '_RouterVm' `
-                    -Value $routerVm `
-                    -Force
-            }
         }
-    }
 
     # -----------------------------------------------------------------------
     # 5. Disk image acquisition (new VMs only)
@@ -467,66 +397,25 @@ try {
 
     # -----------------------------------------------------------------------
     # 7. Cloud-init seed ISO generation (new VMs only)
-    #    Builds meta-data, user-data, and network-config; writes the ISO.
-    #    Sets $vm._seedIsoPath on each object for use in the VM-creation step.
-    #    Skipped for existing VMs - cloud-init already ran on their first boot.
+    #    Sets $vm._seedIsoPath on each object for the VM-creation step.
     # -----------------------------------------------------------------------
 
     Invoke-WithPhaseTimer `
         -Name 'Cloud-init seed ISO' `
         -Action {
-            foreach ($vm in $newVms) {
-
-                # Branch on kind so router VMs get the dual-NIC seed
-                # (Invoke-RouterSeedIsoGeneration) and workload VMs keep
-                # the single-NIC seed they have always had. Schema defaults
-                # 'kind' to 'workload', so this comparison is total.
-                if ($vm.kind -eq 'router') {
-                    Invoke-RouterSeedIsoGeneration -Vm $vm
-                }
-                else {
-                    Invoke-SeedIsoGeneration -Vm $vm
-                }
-            }
+            Invoke-FleetSeedIsoGeneration -NewVms $newVms
         }
 
     # -----------------------------------------------------------------------
     # 8. VM creation (new VMs only)
-    #    Creates, configures, boots each VM, and waits for SSH readiness.
-    #    Workload VMs get one NIC on their environment's privateSwitchName;
-    #    router VMs get their externalSwitchName as the primary NIC switch
-    #    and Invoke-VmCreation adds the second (private) NIC internally.
-    #    Skipped for existing VMs.
+    #    Creates and boots each VM, waits for its SSH, and lays the relay to
+    #    a router whose address only creation revealed.
     # -----------------------------------------------------------------------
 
     Invoke-WithPhaseTimer `
         -Name 'VM creation' `
         -Action {
-            foreach ($vm in $newVms) {
-
-                $primarySwitch = $vm.kind -eq 'router' `
-                    ? $vm.externalSwitchName `
-                    : $vm.privateSwitchName
-
-                Invoke-VmCreation -Vm $vm -SwitchName $primarySwitch
-            }
-
-            # Follow-up relay pass for routers whose IP was unknown
-            # at step 4 (DHCP) and got populated by create-vm.ps1's KVP
-            # discovery just above. Static routers already had their
-            # relay set in step 4; Set-RouterSshRelay is idempotent so a
-            # static router whose IP did not change is a no-op. A new IP at
-            # the same listen target triggers a delete+re-add inside the
-            # portproxy half.
-            foreach ($vm in $newVms |
-                    Where-Object { $_.kind -eq 'router' }) {
-
-                if ($vm.PSObject.Properties['ipAddress'] `
-                        -and $vm.ipAddress) {
-
-                    Set-RouterSshRelay -ConnectAddress $vm.ipAddress
-                }
-            }
+            Invoke-FleetVmCreation -NewVms $newVms
         }
 
     # -----------------------------------------------------------------------

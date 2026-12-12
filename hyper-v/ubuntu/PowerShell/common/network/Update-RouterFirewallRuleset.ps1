@@ -1,7 +1,7 @@
 <#
 .NOTES
     Do not run this file directly. Dot-sourced by
-    scripts\Update-RouterFirewall.ps1.
+    Update-RouterFirewall.ps1.
 #>
 
 # ---------------------------------------------------------------------------

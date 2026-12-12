@@ -2,7 +2,7 @@
 .NOTES
     Do not run this file directly. Dot-sourced by provision.ps1
     (auto-fire from create-vm.ps1's timeout paths) and by
-    scripts\Get-VmRuntimeDiag.ps1 (manual entry point).
+    Get-VmRuntimeDiag.ps1 (manual entry point).
 #>
 
 # ---------------------------------------------------------------------------

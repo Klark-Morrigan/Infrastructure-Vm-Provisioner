@@ -207,7 +207,7 @@ Describe 'Invoke-RouterAccessCheck' {
     It 'ends a fault report with the command that repairs it' {
 
         # ARRANGE
-        $expectedLine = 'Repair: .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair'
+        $expectedLine = 'Repair: .\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1 -AutoRepair'
 
         Mock Test-RouterSshRelay {
             New-RelayResult `

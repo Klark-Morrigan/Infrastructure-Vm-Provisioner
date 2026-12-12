@@ -31,10 +31,10 @@
     Update only this router. Omit to update every router in the config.
 
 .EXAMPLE
-    .\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-Production'
+    .\hyper-v\ubuntu\PowerShell\Update-RouterFirewall.ps1 -SecretSuffix '-Production'
 
 .EXAMPLE
-    .\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-E2E' -VmName router-e2e
+    .\hyper-v\ubuntu\PowerShell\Update-RouterFirewall.ps1 -SecretSuffix '-E2E' -VmName router-e2e
 #>
 
 param(
@@ -48,21 +48,17 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$ubuntu = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
+# Dot-sourcing this installs and loads every module the provisioner needs.
+. "$PSScriptRoot\Install-ModuleDependencies.ps1"
 
-# Install-ModuleDependencies.ps1 is a script BODY, not a function:
-# dot-sourcing it installs and imports the modules into this scope.
-. (Join-Path $ubuntu 'Install-ModuleDependencies.ps1')
-
-. (Join-Path $ubuntu 'common\config\Read-VmProvisionerConfig.ps1')
-. (Join-Path $ubuntu 'common\config\ConvertFrom-VmConfigJson.ps1')
-. (Join-Path $ubuntu 'common\config\Test-RouterUsesExternalDhcp.ps1')
-. (Join-Path $ubuntu 'up\seed\Get-RouterManagementAddress.ps1')
-. (Join-Path $ubuntu 'up\seed\New-RouterNftablesConf.ps1')
-. (Join-Path $ubuntu 'up\post\Assert-RouterReady.ps1')
-. (Join-Path $ubuntu 'common\network\Update-RouterFirewallRuleset.ps1')
-. (Join-Path $ubuntu 'common\network\Invoke-RouterFirewallUpdate.ps1')
+. "$PSScriptRoot\common\config\Read-VmProvisionerConfig.ps1"
+. "$PSScriptRoot\common\config\ConvertFrom-VmConfigJson.ps1"
+. "$PSScriptRoot\common\config\Test-RouterUsesExternalDhcp.ps1"
+. "$PSScriptRoot\up\seed\Get-RouterManagementAddress.ps1"
+. "$PSScriptRoot\up\seed\New-RouterNftablesConf.ps1"
+. "$PSScriptRoot\up\post\Assert-RouterReady.ps1"
+. "$PSScriptRoot\common\network\Update-RouterFirewallRuleset.ps1"
+. "$PSScriptRoot\common\network\Invoke-RouterFirewallUpdate.ps1"
 
 # Only what the operator typed is passed on, so each default has one home.
 Invoke-RouterFirewallUpdate @PSBoundParameters

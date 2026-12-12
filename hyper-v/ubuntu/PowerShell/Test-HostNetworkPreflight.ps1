@@ -66,10 +66,10 @@
     that check is a false positive. The finding still prints.
 
 .EXAMPLE
-    .\scripts\Test-HostNetworkPreflight.ps1
+    .\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1
 
 .EXAMPLE
-    .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair
+    .\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1 -AutoRepair
 #>
 
 param(
@@ -84,15 +84,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-
-$powerShellRoot = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
-
 # Only the functions are loaded here.
 # Invoke-HostNetworkPreflightCheck installs the one module it needs,
 # so a failed install reaches the operator as an exit code and not a stack.
-. (Join-Path $powerShellRoot 'common\modules\Import-ModuleInstallFunctions.ps1')
-. (Join-Path $powerShellRoot 'common\network\preflight\Import-PreflightFunctions.ps1')
+. "$PSScriptRoot\common\modules\Import-ModuleInstallFunctions.ps1"
+. "$PSScriptRoot\common\network\preflight\Import-PreflightFunctions.ps1"
 
 # Only what the operator typed is passed on, so each default has one home.
 exit (Invoke-HostNetworkPreflightCheck @PSBoundParameters)

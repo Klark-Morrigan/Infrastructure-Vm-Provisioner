@@ -6,7 +6,7 @@
 # ---------------------------------------------------------------------------
 # Invoke-HostNetworkPreflightCheck
 #   The manual run of the host network preflight: what
-#   scripts\Test-HostNetworkPreflight.ps1 does. Returns an exit code, so the
+#   Test-HostNetworkPreflight.ps1 does. Returns an exit code, so the
 #   script stays composable with shell pipelines and CI.
 #
 #   Three exit codes, not two, so "the host is broken" and "I could not

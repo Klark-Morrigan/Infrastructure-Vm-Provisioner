@@ -4,16 +4,12 @@
 
 .DESCRIPTION
     provision.ps1 has top-level side effects (vault read, module imports) so
-    it cannot be dot-sourced safely from a test. As a pragmatic compromise
-    these tests parse the file via AST and assert:
-      - Invoke-JdkAcquisition (host-side prefetch) is wired between disk
-        acquisition and seed-ISO generation, guarded by 'javaDevKit'.
-      - Invoke-JdkInstall (on-VM install over the host file server) is
-        wired after Invoke-VmCreation, guarded by 'javaDevKit'.
+    it cannot be dot-sourced safely from a test. These tests parse the file
+    and check how its phases are wired: what each is handed, in what order
+    they run, and which run for new VMs only.
 
-    Behavioural coverage of the JDK functions themselves lives in
-    Tests/up/jdk/Invoke-JdkAcquisition.Tests.ps1 and
-    Tests/up/jdk/Invoke-JdkInstall.Tests.ps1.
+    What each phase does is covered beside the function it calls,
+    such as up\network\Invoke-HostNetworkSetup.Tests.ps1.
 #>
 
 BeforeAll {
@@ -96,6 +92,41 @@ BeforeAll {
         }
 
         return $expr.VariablePath.UserPath
+    }
+
+    # Returns the name of the variable the first call to $CommandName hands
+    # its -$ParameterName, such as 'newVms' for `-NewVms $newVms`.
+    # The phases that take a whole list are pinned to the right one by this.
+    function Get-ArgumentVariableFor {
+        param(
+            [string] $CommandName,
+            [string] $ParameterName)
+
+        $call = $script:commands |
+            Where-Object { $_.GetCommandName() -eq $CommandName } |
+            Select-Object -First 1
+
+        if ($null -eq $call) {
+            throw "No CommandAst found for '$CommandName' in provision.ps1."
+        }
+
+        $elements = $call.CommandElements
+
+        for ($index = 0;
+                $index -lt $elements.Count - 1;
+                $index++) {
+
+            $isNamedParameter = $elements[$index] -is [System.Management.Automation.Language.CommandParameterAst] `
+                -and $elements[$index].ParameterName -eq $ParameterName
+
+            if ($isNamedParameter `
+                    -and $elements[$index + 1] -is [System.Management.Automation.Language.VariableExpressionAst]) {
+
+                return $elements[$index + 1].VariablePath.UserPath
+            }
+        }
+
+        throw "'$CommandName' is not handed a variable as -$ParameterName."
     }
 }
 
@@ -297,7 +328,7 @@ Describe 'provision.ps1 - acquisition wiring (Step 4)' {
             if ($name -in `
                     'Invoke-DiskImageAcquisition',
                     'Invoke-VmAcquisitions',
-                    'Invoke-SeedIsoGeneration') {
+                    'Invoke-FleetSeedIsoGeneration') {
 
                 if (-not $byName.ContainsKey($name)) {
                     $byName[$name] = $cmd.Extent.StartOffset
@@ -309,7 +340,7 @@ Describe 'provision.ps1 - acquisition wiring (Step 4)' {
             Should -BeLessThan $byName['Invoke-VmAcquisitions']
 
         $byName['Invoke-VmAcquisitions'] |
-            Should -BeLessThan $byName['Invoke-SeedIsoGeneration']
+            Should -BeLessThan $byName['Invoke-FleetSeedIsoGeneration']
     }
 }
 
@@ -385,23 +416,23 @@ Describe 'provision.ps1 - post-provisioning wiring (Step 5)' {
             -Because 'Invoke-VmPostProvisioning must be called for every VM; it self-skips when no opt-in fields are set'
     }
 
-    It 'places Invoke-VmPostProvisioning after Invoke-VmCreation' {
+    It 'places Invoke-VmPostProvisioning after Invoke-FleetVmCreation' {
 
         # Post-provisioning needs a running, SSH-reachable VM, which
-        # Invoke-VmCreation guarantees by blocking until SSH is up.
+        # Invoke-FleetVmCreation guarantees by blocking until SSH is up.
         $byName = @{}
 
         foreach ($cmd in $script:commands) {
 
             $name = $cmd.GetCommandName()
-            if ($name -in 'Invoke-VmCreation', 'Invoke-VmPostProvisioning') {
+            if ($name -in 'Invoke-FleetVmCreation', 'Invoke-VmPostProvisioning') {
                 if (-not $byName.ContainsKey($name)) {
                     $byName[$name] = $cmd.Extent.StartOffset
                 }
             }
         }
 
-        $byName['Invoke-VmCreation'] |
+        $byName['Invoke-FleetVmCreation'] |
             Should -BeLessThan $byName['Invoke-VmPostProvisioning']
     }
 }
@@ -486,49 +517,72 @@ Describe 'provision.ps1 - engine selection (-SkipToolchains / -SkipFiles / -Skip
     }
 }
 
-Describe 'provision.ps1 - jump host wiring (feature 53 step 3 follow-up)' {
+Describe 'provision.ps1 - host network setup wiring' {
 
-    # The host has no route into the per-environment private switch
-    # after feature 53 step 2. provision.ps1 step 7 stamps the env's
-    # router VM onto every workload as _RouterVm so create-vm.ps1's
-    # wait-for-SSH and Invoke-VmPostProvisioning can open an SSH
-    # tunnel through the router instead of trying (and failing) to
-    # reach the workload IP directly.
+    # Invoke-HostNetworkSetup stamps each workload's router as _RouterVm,
+    # which every later phase reaches the workload through.
+    # Its own suite covers that; these cases pin where provision.ps1 calls it.
 
-    It 'stamps _RouterVm onto every workload in the network-setup loop' {
+    It 'runs Invoke-HostNetworkSetup inside the Host network setup phase' {
 
-        # Regression guard: if a future refactor of the network-setup
-        # step drops the Add-Member, create-vm.ps1 and Invoke-Vm-
-        # PostProvisioning silently fall back to the direct-connect
-        # branch and every workload's wait-for-SSH times out 10 min
-        # later with no useful diagnosis. Three separate string
-        # checks rather than one cross-line regex - PowerShell's
-        # backtick continuations are not \s in regex char-class
-        # terms, so a single pattern would have to special-case them.
-        $text = Get-Content `
-            -Path $script:provisionPath `
-            -Raw
+        # ARRANGE
+        $setupCall = $script:commands |
+            Where-Object { $_.GetCommandName() -eq 'Invoke-HostNetworkSetup' } |
+            Select-Object -First 1
 
-        $text | Should -Match "foreach\s*\(\s*\`$workload\s+in\s+\`$env\.WorkloadVms\s*\)"
-        $text | Should -Match "-Name\s+'_RouterVm'"
-        $text | Should -Match "-Value\s+\`$routerVm"
+        # ACT
+        $actualPhaseCall = $setupCall.Parent
+
+        while ($null -ne $actualPhaseCall `
+                -and -not ($actualPhaseCall -is [System.Management.Automation.Language.CommandAst] `
+                    -and $actualPhaseCall.GetCommandName() -eq 'Invoke-WithPhaseTimer')) {
+
+            $actualPhaseCall = $actualPhaseCall.Parent
+        }
+
+        # ASSERT
+        $actualPhaseCall.Extent.Text | Should -BeLike "*-Name 'Host network setup'*"
     }
 
-    It 'places the _RouterVm stamping inside the host network setup phase' {
+    It 'hands it every VM to process, with the internet-route override' {
 
-        # The router VM is mintable only inside the host-network-setup
-        # loop (Group-VmsByEnvironment is what surfaces it). Anywhere
-        # else in the file is a sign the loop's per-env router context
-        # was lost. This pins the Add-Member's surrounding phase header.
-        $text = Get-Content `
-            -Path $script:provisionPath `
-            -Raw
+        # ARRANGE
+        $setupCall = $script:commands |
+            Where-Object { $_.GetCommandName() -eq 'Invoke-HostNetworkSetup' } |
+            Select-Object -First 1
 
-        $phaseAt = $text.IndexOf("Invoke-WithPhaseTimer -Name 'Host network setup'")
-        $addMember = $text.IndexOf("-Name '_RouterVm'")
+        # ACT
+        $actualVariableName = Get-ArgumentVariableFor `
+            -CommandName 'Invoke-HostNetworkSetup' `
+            -ParameterName 'VmDefs'
 
-        $phaseAt | Should -BeGreaterThan -1
-        $addMember | Should -BeGreaterThan $phaseAt
+        # ASSERT
+        $actualVariableName |
+            Should -Be 'vmsToProcess'
+
+        $setupCall.Extent.Text |
+            Should -BeLike '*-AllowInternetRouteFault:$AllowInternetRouteFault*'
+    }
+
+    It 'sets up the host network before any disk work' {
+
+        # ARRANGE
+        $offsetByName = @{}
+
+        foreach ($command in $script:commands) {
+
+            $name = $command.GetCommandName()
+
+            if ($name -in 'Invoke-HostNetworkSetup', 'Invoke-DiskImageAcquisition' `
+                    -and -not $offsetByName.ContainsKey($name)) {
+
+                $offsetByName[$name] = $command.Extent.StartOffset
+            }
+        }
+
+        # ACT / ASSERT
+        $offsetByName['Invoke-HostNetworkSetup'] |
+            Should -BeLessThan $offsetByName['Invoke-DiskImageAcquisition']
     }
 }
 
@@ -546,12 +600,26 @@ Describe 'provision.ps1 - new-vs-existing pipeline split' {
             Get-LoopVarFor 'Invoke-DiskImageAcquisition' | Should -Be 'newVms'
         }
 
-        It 'Invoke-SeedIsoGeneration iterates $newVms' {
-            Get-LoopVarFor 'Invoke-SeedIsoGeneration' | Should -Be 'newVms'
+        It 'Invoke-FleetSeedIsoGeneration is handed $newVms' {
+
+            # ACT
+            $actualVariableName = Get-ArgumentVariableFor `
+                -CommandName 'Invoke-FleetSeedIsoGeneration' `
+                -ParameterName 'NewVms'
+
+            # ASSERT
+            $actualVariableName | Should -Be 'newVms'
         }
 
-        It 'Invoke-VmCreation iterates $newVms' {
-            Get-LoopVarFor 'Invoke-VmCreation' | Should -Be 'newVms'
+        It 'Invoke-FleetVmCreation is handed $newVms' {
+
+            # ACT
+            $actualVariableName = Get-ArgumentVariableFor `
+                -CommandName 'Invoke-FleetVmCreation' `
+                -ParameterName 'NewVms'
+
+            # ASSERT
+            $actualVariableName | Should -Be 'newVms'
         }
     }
 

@@ -149,7 +149,7 @@ function Assert-RouterReady {
     #    date without a rebuild.
     $inputRemedy = (
         "Bring its firewall up to date with " +
-        ".\scripts\Update-RouterFirewall.ps1 -SecretSuffix <suffix>, or re-provision the router."
+        ".\hyper-v\ubuntu\PowerShell\Update-RouterFirewall.ps1 -SecretSuffix <suffix>, or re-provision the router."
     )
 
     if ($nftText -notmatch 'hook input[^\n]*policy drop') {

@@ -1,13 +1,13 @@
 <#
 .NOTES
     Do not run this file directly;
-    it is dot-sourced by scripts\Test-RouterAccess.ps1.
+    it is dot-sourced by Test-RouterAccess.ps1.
 #>
 
 # ---------------------------------------------------------------------------
 # Invoke-RouterAccessCheck
 #   The manual check that the controller can reach the router VM over the
-#   host SSH relay: what scripts\Test-RouterAccess.ps1 does. Returns an exit
+#   host SSH relay: what Test-RouterAccess.ps1 does. Returns an exit
 #   code so the script stays composable with shell pipelines.
 #
 #   READ-ONLY toward the host network: it changes no relay, rule or adapter.

@@ -59,10 +59,10 @@
     Budget for the TCP connect and the banner read. Defaults to 5.
 
 .EXAMPLE
-    .\scripts\Test-RouterAccess.ps1
+    .\hyper-v\ubuntu\PowerShell\Test-RouterAccess.ps1
 
 .EXAMPLE
-    .\scripts\Test-RouterAccess.ps1 -TimeoutSeconds 10
+    .\hyper-v\ubuntu\PowerShell\Test-RouterAccess.ps1 -TimeoutSeconds 10
 #>
 
 [CmdletBinding()]
@@ -74,14 +74,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$powerShellRoot = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
-
-. (Join-Path $powerShellRoot 'common\modules\Import-ModuleInstallFunctions.ps1')
-. (Join-Path $powerShellRoot 'common\network\Get-HostNetworkRepairCommand.ps1')
-. (Join-Path $powerShellRoot 'common\network\Get-RouterSshRelayListenPort.ps1')
-. (Join-Path $powerShellRoot 'common\network\Invoke-RouterAccessCheck.ps1')
-. (Join-Path $powerShellRoot 'common\ui\Write-CheckCouldNotRunNotice.ps1')
+. "$PSScriptRoot\common\modules\Import-ModuleInstallFunctions.ps1"
+. "$PSScriptRoot\common\network\Get-HostNetworkRepairCommand.ps1"
+. "$PSScriptRoot\common\network\Get-RouterSshRelayListenPort.ps1"
+. "$PSScriptRoot\common\network\Invoke-RouterAccessCheck.ps1"
+. "$PSScriptRoot\common\ui\Write-CheckCouldNotRunNotice.ps1"
 
 # Only what the operator typed is passed on, so each default has one home.
 exit (Invoke-RouterAccessCheck @PSBoundParameters)

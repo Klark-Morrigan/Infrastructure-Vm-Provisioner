@@ -20,5 +20,5 @@ function Get-HostNetworkRepairCommand {
     [OutputType([string])]
     param()
 
-    '.\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair'
+    '.\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1 -AutoRepair'
 }

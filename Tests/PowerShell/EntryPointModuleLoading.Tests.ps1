@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Structural checks of how the manual entry points under scripts\ load
+    Structural checks of how the entry points of the PowerShell slice load
     their PowerShell modules.
 
 .DESCRIPTION
@@ -16,12 +16,13 @@ BeforeDiscovery {
     # Every script in the folder is read, not a list of known ones:
     # the script that loads a module its own way is the one nobody listed.
     #
-    # The Run-* scripts are test runners and load no provisioner module.
+    # Install-ModuleDependencies.ps1 is the install code itself,
+    # not an entry point that uses it.
     #
     $script:entryPoints = Get-ChildItem `
-        -Path "$PSScriptRoot\..\..\scripts" `
+        -Path "$PSScriptRoot\..\..\hyper-v\ubuntu\PowerShell" `
         -Filter '*.ps1' |
-        Where-Object Name -NotLike 'Run-*' |
+        Where-Object Name -NE 'Install-ModuleDependencies.ps1' |
         ForEach-Object {
             @{
                 ScriptName = $_.Name
@@ -57,10 +58,10 @@ BeforeAll {
     }
 }
 
-Describe 'Manual entry points - module loading' {
+Describe 'Entry points - module loading' {
 
-    # A manual entry point is often the first thing run on a host, so nothing
-    # else may have installed the versions the provisioner requires.
+    # Any entry point may be the first thing run on a host, so nothing else
+    # may have installed the versions the provisioner requires.
     # The shared install code is what brings the host up to them.
     It '<ScriptName> dot-sources the shared module install code' -ForEach $script:entryPoints {
 

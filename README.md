@@ -60,8 +60,8 @@ other projects that need self-hosted infrastructure.
 
 Automates creation and removal of Hyper-V VMs on Windows 11, with Ubuntu
 installed and a default user configured via cloud-init. All parameters are
-stored in an AES-256 encrypted local vault scoped to the Windows user account
-- nothing sensitive is committed to the repo.
+stored in an AES-256 encrypted local vault scoped to the Windows user account;
+nothing sensitive is committed to the repo.
 
 ---
 
@@ -1068,8 +1068,8 @@ VM the orchestrator:
 2. Calls `Invoke-ToolchainReconciliation` with the array returned by
    `Get-Providers`. Each provider declares the JSON sub-field it
    owns (e.g. `javaDevKit`, `dotnetSdk`) and the four operations
-   - `Get-DesiredVersions`, `Get-InstalledVersions`,
-   `Install-Version`, `Uninstall-Version` - the orchestrator
+   (`Get-DesiredVersions`, `Get-InstalledVersions`,
+   `Install-Version`, `Uninstall-Version`); the orchestrator
    dispatches in JSON-declaration order.
 
 Registered providers (in dispatch order):
@@ -1155,7 +1155,7 @@ before kicking off `provision.ps1`, or after any host networking
 change (switch recreate, ICS toggle, Wi-Fi LAN change).
 
 ```powershell
-.\scripts\Test-HostNetworkPreflight.ps1
+.\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1
 ```
 
 It runs the checks `provision.ps1` runs in its `Host network preflight` phase,
@@ -1211,7 +1211,7 @@ Run it when an Ansible flow reports UNREACHABLE,
 or after any host networking change (ICS toggle, switch recreate, host reboot, Wi-Fi LAN change).
 
 ```powershell
-.\scripts\Test-RouterAccess.ps1
+.\hyper-v\ubuntu\PowerShell\Test-RouterAccess.ps1
 ```
 
 Before the check it installs the `Infrastructure.Network.Windows` version the provisioner requires,
@@ -1235,7 +1235,7 @@ so this check is the one thing that reports a broken relay.
 | `Connect` | Nothing listening on the port - the portproxy is absent | Re-lay the relay |
 | `Banner` | Listening but not forwarding - the stale-generation signature (an ICS toggle strands iphlpsvc on the previous Internal-vSwitch network), *or* the router VM is down | Re-lay the relay; if that does not fix it, check the router is running |
 
-Repair is `.\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair`.
+Repair is `.\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1 -AutoRepair`.
 
 **Exit codes - three, not two**, so "the relay is broken" and "I could not
 look" are never confused; they call for entirely different actions:
@@ -1296,8 +1296,8 @@ It proves the rule exists, not that WSL traffic passes it.
 Brings a running router VM's firewall up to the ruleset the provisioner currently builds, without rebuilding the VM.
 
 ```powershell
-.\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-Production'
-.\scripts\Update-RouterFirewall.ps1 -SecretSuffix '-E2E' -VmName router-e2e
+.\hyper-v\ubuntu\PowerShell\Update-RouterFirewall.ps1 -SecretSuffix '-Production'
+.\hyper-v\ubuntu\PowerShell\Update-RouterFirewall.ps1 -SecretSuffix '-E2E' -VmName router-e2e
 ```
 
 **Why it exists.** A router gets its nftables ruleset from its cloud-init seed, and the seed only runs when the VM is created.
@@ -1328,7 +1328,7 @@ to `console.log` under
 `<vhdPath>/diagnostics/<vmName>/<timestamp>/runtime-diag.log`.
 
 ```powershell
-.\scripts\Get-VmRuntimeDiag.ps1 -VmName router-e2e -SecretSuffix 'E2E'
+.\hyper-v\ubuntu\PowerShell\Get-VmRuntimeDiag.ps1 -VmName router-e2e -SecretSuffix 'E2E'
 ```
 
 Same helper (`Invoke-VmRuntimeDiag`) that fires automatically from
@@ -1435,9 +1435,12 @@ from being readied.
 **Per-VM failure policy** - one bad VM never strands the rest. Power-on
 failures, router failures, and per-VM readiness timeouts are recorded and
 folded into a final aggregate line
-(`Ready: N, Unreachable: M, Power-on failed: K`). The script exits 1 if
-any VM is not `Ready` and 0 otherwise; it never throws past the
-orchestration loop. The readiness deadline is deliberately shorter than
+(`Ready: N, Unreachable: M, Power-on failed: K`).
+The script exits 1 if any VM is not `Ready`,
+or if the controller cannot reach the router over the host SSH relay
+(see [Test-RouterAccess.ps1](#test-routeraccessps1)); it exits 0 otherwise.
+Only a config that cannot be read stops it, before any VM is touched.
+The readiness deadline is deliberately shorter than
 `provision.ps1`'s first-boot budget - an existing VM is only rebooting,
 not installing.
 
@@ -1503,8 +1506,8 @@ Reads the same `VmProvisionerConfig` from the vault and for each VM definition:
    still holds a handle after `Remove-VM`, deletion is retried up to 5 times
    with exponential backoff (capped at 30 s) via `Invoke-WithRetry` from
    `Common.PowerShell` using the file-lock retry strategy. If the file is
-   still locked after all retries the script throws with the path identified
-   - re-running after a few seconds retries the deletion.
+   still locked after all retries the script throws with the path identified;
+   re-running after a few seconds retries the deletion.
 4. Deletes the seed ISO (`{vmName}-seed.iso`) in `vmConfigPath` if present.
    `provision.ps1` removes it after first boot, so absence is not an error.
 5. Deletes the VM configuration directory (`{vmConfigPath}/{vmName}/`) if
@@ -2233,6 +2236,10 @@ Infrastructure-VM-Provisioner/
 |     |  |- start-vms.ps1       # Entry point - brings provisioned VMs back to Running
 |     |  |- set-env-vars.ps1    # Entry point - the PowerShell env engine standalone; reconciles the declared envVars block without a full provision (peer of ops/provision-env.sh)
 |     |  |- deprovision.ps1     # Entry point - reverses provision.ps1
+|     |  |- Test-HostNetworkPreflight.ps1   # Manual entry point: host-side network sanity-check (Invoke-HostNetworkPreflightCheck)
+|     |  |- Test-RouterAccess.ps1           # Manual entry point: can the controller reach the router over the host SSH relay (Invoke-RouterAccessCheck)
+|     |  |- Update-RouterFirewall.ps1       # Manual entry point: push the current ruleset to a running router (Invoke-RouterFirewallUpdate)
+|     |  |- Get-VmRuntimeDiag.ps1           # Manual entry point: host + guest runtime diag snapshot (Invoke-VmRuntimeDiag)
 |     |  |- Install-ModuleDependencies.ps1  # Dot-sourced by every entry point: loads the install functions and installs every module the provisioner needs
 |     |  |- common/
 |     |  |  |- config/
@@ -2244,7 +2251,7 @@ Infrastructure-VM-Provisioner/
 |     |  |  |  `- Read-VmProvisionerConfig.ps1  # Shared bootstrap helper: vault read + schema validation, reused by provision / start-vms / deprovision
 |     |  |  |- diag/
 |     |  |  |  |- Get-VmDiagFolder.ps1          # Pure helper: the single source of truth for <vhdPath>/diagnostics/<vmName>/<timestamp>/ - every diag artifact (console.log, cloud-init-*.txt, ssh.log, runtime-diag.log) lands at the same path.
-|     |  |  |  `- Invoke-VmRuntimeDiag.ps1      # Host-side + best-effort guest-side runtime snapshot. Auto-fires from create-vm.ps1's wait-for-SSH and router-side reachability timeout paths. Manual entry point: scripts\Get-VmRuntimeDiag.ps1.
+|     |  |  |  `- Invoke-VmRuntimeDiag.ps1      # Host-side + best-effort guest-side runtime snapshot. Auto-fires from create-vm.ps1's wait-for-SSH and router-side reachability timeout paths. Manual entry point: Get-VmRuntimeDiag.ps1.
 |     |  |  |- modules/                         # Installing and loading the PowerShell modules the provisioner needs; one function per file
 |     |  |  |  |- Get-LoadedModuleLabel.ps1             # A module's name and loaded version, for the line an install step logs.
 |     |  |  |  |- Get-NewestInstalledModule.ps1         # The highest installed version of a module: the one an import would load.
@@ -2255,9 +2262,17 @@ Infrastructure-VM-Provisioner/
 |     |  |  |  |- Install-NuGetPackageProvider.ps1      # Installs the NuGet package provider when it is missing or too old.
 |     |  |  |  |- Install-PowerShellCommonWithRetry.ps1 # Install-Module for Common.PowerShell with a doubling wait between attempts.
 |     |  |  |  `- Install-ProvisionerModules.ps1        # Installs and loads every listed module, or only the ones an entry point names.
+|     |  |  |- power/
+|     |  |  |  |- Invoke-VmFleetPowerOn.ps1             # Powers every VM on, one try/catch per VM, and returns what started and what failed.
+|     |  |  |  `- Write-FleetPowerOnReport.ps1          # Prints what power-on did to each VM, before the readiness wait.
+|     |  |  |- ssh/
+|     |  |  |  |- Invoke-FleetReadinessCheck.ps1        # What ensure-vms-ready.ps1 does: power on, wait router-first, check the relay, report, return the exit code.
+|     |  |  |  |- Resolve-FleetReadiness.ps1            # The router-first readiness wait over every environment; one entry per VM.
+|     |  |  |  |- Resolve-VmReadinessStatus.ps1         # One VM's wait, with its progress line; returns Ready or Unreachable.
+|     |  |  |  `- Write-FleetReadinessReport.ps1        # Prints each VM's readiness and the Ready / Unreachable / Power-on failed counts.
 |     |  |  `- network/
 |     |  |     |- preflight/
-|     |  |     |  |- Assert-HostNetworkPreflight.ps1   # Orchestrator: reads the host state once (switch, vEthernet, its IPv4) and routes every check's findings into one accumulator. Throws on FAIL via Assert-PreflightFindings. Gate at provision.ps1 step 4; manual entry: scripts\Test-HostNetworkPreflight.ps1. The checks are tabled under Test-HostNetworkPreflight.ps1 above.
+|     |  |     |  |- Assert-HostNetworkPreflight.ps1   # Orchestrator: reads the host state once (switch, vEthernet, its IPv4) and routes every check's findings into one accumulator. Throws on FAIL via Assert-PreflightFindings. Gate at provision.ps1 step 4; manual entry: Test-HostNetworkPreflight.ps1. The checks are tabled under Test-HostNetworkPreflight.ps1 above.
 |     |  |     |  |- Assert-PreflightFindings.ps1      # Multi-line throw collector: consolidates every FAIL finding into one operator-facing error.
 |     |  |     |  |- Get-PreflightFailureErrorId.ps1   # The error ID that collector throws with, so a caller can tell a failed check from a preflight that broke.
 |     |  |     |  |- Import-PreflightFunctions.ps1     # The one list of files the preflight needs. Dot-sourced by provision.ps1, the manual entry point and the orchestrator's tests.
@@ -2279,8 +2294,9 @@ Infrastructure-VM-Provisioner/
 |     |  |     |- Get-InternetRoute.ps1                # The route Windows would use to reach the internet; hides Find-NetRoute's two-object answer.
 |     |  |     |- Get-RouterSshRelayListenPort.ps1     # The host-side port of the controller -> router SSH relay.
 |     |  |     |- Get-VmAdapterIPv4.ps1                # Pure helper: extracts IPv4 from VMNetworkAdapter objects under StrictMode (PSObject.Properties guard + IPv4 anchor regex).
-|     |  |     |- Invoke-RouterAccessCheck.ps1         # The manual relay check: installs the network module, lists the configured relay, probes it, returns exit code 0 / 1 / 2. Manual entry: scripts\Test-RouterAccess.ps1.
-|     |  |     |- Invoke-RouterFirewallUpdate.ps1      # Updates every router in a config: builds its ruleset, pushes it, runs the readiness check. Manual entry: scripts\Update-RouterFirewall.ps1.
+|     |  |     |- Invoke-RouterAccessCheck.ps1         # The manual relay check: installs the network module, lists the configured relay, probes it, returns exit code 0 / 1 / 2. Manual entry: Test-RouterAccess.ps1.
+|     |  |     |- Invoke-RouterFirewallUpdate.ps1      # Updates every router in a config: builds its ruleset, pushes it, runs the readiness check. Manual entry: Update-RouterFirewall.ps1.
+|     |  |     |- Test-FleetRouterRelay.ps1            # ensure-vms-ready's relay check: probes the relay once a VM is up in a fleet with a router, prints OK or FAIL and the repair.
 |     |  |     |- Update-RouterFirewallRuleset.ps1     # Replaces a running router's nftables ruleset over SSH: stage, check with nft, back up, load.
 |     |  |     |- Resolve-WanAdapterName.ps1           # The WAN adapter ICS shares: the operator's choice, else the wireless adapter that is Up.
 |     |  |     |- Resolve-ExistingRouterIp.ps1        # Router-IP lookup from existing Hyper-V state when the router is already up (reconcile path).
@@ -2331,16 +2347,19 @@ Infrastructure-VM-Provisioner/
 |     |  |  |  |- New-DiagnosticSshClientWrapper.ps1 # Wraps the real SshClient with a tee-to-file logger covering the whole post-provisioning phase (writes ssh.log next to console.log).
 |     |  |  |  `- Set-EnvironmentVariables.ps1     # Step: writes a managed block of NAME="VALUE" lines into /etc/environment via Infrastructure.HyperV's Set-VmEnvironmentVariables
 |     |  |  |- network/
+|     |  |  |  |- Invoke-HostNetworkSetup.ps1     # provision.ps1's host network phase: legacy NAT, switches, preflight, the SSH relay, and each workload's router as _RouterVm
 |     |  |  |  `- setup-network.ps1               # Per-env wrapper around Remove-LegacySingletonNat; switch creation lives in Initialize-PrivateSwitch / Initialize-ExternalSwitch
 |     |  |  |- seed/
 |     |  |  |  |- generate-seed-iso.ps1           # Builds cloud-init seed ISO
+|     |  |  |  |- Invoke-FleetSeedIsoGeneration.ps1 # Writes each new VM's seed: the router seed for a router, the workload seed otherwise
 |     |  |  |  |- Get-RouterManagementAddress.ps1 # The one address a router takes SSH from on its upstream side (its gateway; empty under external DHCP).
 |     |  |  |  |- New-RouterDnsmasqConf.ps1       # Builds the router's /etc/dnsmasq.d/router.conf.
 |     |  |  |  |- New-RouterNftablesConf.ps1      # Builds the router's whole /etc/nftables.conf. Shared by the seed and by Update-RouterFirewallRuleset.
 |     |  |  |  |- New-StaticNetplanYaml.ps1       # Builds netplan v2 YAML for the VM's static NIC (embedded in user-data write_files)
 |     |  |  |  `- iso.ps1                         # IMAPI2 ISO creation helper
 |     |  |  `- vm/
-|     |  |     `- create-vm.ps1                   # Creates, boots, and polls each VM
+|     |  |     |- create-vm.ps1                   # Creates, boots, and polls each VM
+|     |  |     `- Invoke-FleetVmCreation.ps1      # Creates each new VM on its primary switch, then lays the relay to a router whose address creation revealed
 |     |  `- down/
 |     |     |- network/
 |     |     |  `- teardown-network.ps1         # Per-env teardown: delegates legacy NetNat + host IP cleanup to Remove-LegacySingletonNat, then removes the Private switch when empty
@@ -2348,6 +2367,7 @@ Infrastructure-VM-Provisioner/
 |     |        `- remove-vm.ps1               # Stops, removes VM, deletes VHDX and config dir
 |     `- Ansible/           # Slice: on-VM toolchain + file + env var push (Common-Ansible bridge)
 |        |- ops/            # Stage-ToolchainArtifacts.ps1 (reuses PowerShell/up resolvers), provision-toolchains.sh, provision-files.sh, provision-env.sh, imports/
+|        |  `- staging/     # Stage-ToolchainArtifacts.ps1's functions, one per file: the relay pre-check, the desired-state read, resolve, download and verify, and the orchestrator
 |        |- playbooks/      # provision-toolchains.yml, provision-files.yml, provision-env.yml
 |        `- requirements.yml
 |- Tests/
@@ -2356,18 +2376,13 @@ Infrastructure-VM-Provisioner/
 |  |  |- common/            # Unit tests for common/ helpers (config, diag, modules, network, power, ssh, ui)
 |  |  |- up/                # Unit tests for up/ (config, disk, jdk, dotnet, powershell, seed, network, post, reconciler, vm)
 |  |  `- down/              # Unit tests for down/ (network, vm)
-|  |- scripts/              # Mirrors scripts/: how the manual entry points load their modules
 |  `- Ansible/              # Mirrors the Ansible slice
-|     |- ops/               # Stage-ToolchainArtifacts, ops/ bash helpers
+|     |- ops/               # Stage-ToolchainArtifacts integration suite, ops/ bash helpers; staging/ holds one unit suite per staging function
 |     `- playbooks/         # The playbooks' own rules, run against a fixture fleet with the substrate roles stubbed
 |- scripts/
 |  |- Run-Tests.ps1                       # Unit-test runner (delegates to Common-PowerShell)
 |  |- Run-IntegrationTests.ps1            # Docker-host integration runner (delegates to Common-PowerShell)
 |  |- Run-IntegrationTests-AgainstDockerTarget.ps1  # Docker-target integration runner
-|  |- Test-HostNetworkPreflight.ps1       # Manual entry point: host-side network sanity-check (Invoke-HostNetworkPreflightCheck)
-|  |- Test-RouterAccess.ps1               # Manual entry point: can the controller reach the router over the host SSH relay (Invoke-RouterAccessCheck)
-|  |- Update-RouterFirewall.ps1           # Manual entry point: push the current ruleset to a running router (Invoke-RouterFirewallUpdate)
-|  |- Get-VmRuntimeDiag.ps1               # Manual entry point: host + guest runtime diag snapshot (Invoke-VmRuntimeDiag)
 |  |- run-ci-yaml-and-bash.sh / run-ci-yaml-and-bash.bat              # MAIN local runner: full lint suite + bats tests (Common-Automation engine)
 |  |- run-lint-yaml-and-bash.sh / run-lint-yaml-and-bash.bat          # Lint half only (cross-cutting linters via Common-Automation + composer ansible-lint)
 |  |- run-lint-ansible.sh                                             # Composer ansible-lint via the shared Common-Ansible controller venv

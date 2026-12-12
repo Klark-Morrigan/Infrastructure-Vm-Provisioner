@@ -1,7 +1,7 @@
 <#
 .NOTES
     Do not run this file directly. Dot-sourced by
-    scripts\Update-RouterFirewall.ps1, after Read-VmProvisionerConfig.ps1,
+    Update-RouterFirewall.ps1, after Read-VmProvisionerConfig.ps1,
     Get-RouterManagementAddress.ps1, New-RouterNftablesConf.ps1,
     Update-RouterFirewallRuleset.ps1 and Assert-RouterReady.ps1.
 #>
@@ -9,7 +9,7 @@
 # ---------------------------------------------------------------------------
 # Invoke-RouterFirewallUpdate
 #   Brings the firewall of every router VM in a provisioner config up to the
-#   ruleset the seed currently builds: what scripts\Update-RouterFirewall.ps1
+#   ruleset the seed currently builds: what Update-RouterFirewall.ps1
 #   does once its helpers are loaded.
 #
 #   For each router it builds the ruleset from the router's own config entry,
