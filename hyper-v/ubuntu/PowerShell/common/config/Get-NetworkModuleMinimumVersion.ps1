@@ -22,20 +22,6 @@
 #     - Below it the rule is laid, and checked, only while the WSL VM
 #       happens to be running. Re-laying the relay with the VM idle skips
 #       the rule, and the check passes.
-#
-#   What the floor already covered before that:
-#     - 1.6.0: Test-RouterSshRelay reads the relay's firewall rule, so a
-#       deleted rule no longer reads as a healthy relay, and
-#       Remove-RouterSshRelay no longer deletes the rule another router's
-#       relay on the same port still needs.
-#     - 1.5.0: two preflight FAILs that misdirected. Test-RouterSshRelay
-#       reported a refused connect as a generic .NET error instead of the
-#       re-lay instruction, and the ICS-proxy verdict described its fix in
-#       prose rather than shipping the commands.
-#     - 1.3.0: Get-WirelessNetAdapter, which the preflight and its manual
-#       wrapper use to resolve the Wi-Fi adapter.
-#     - 1.1.0: Get-IcsDnsFailureDiagnostics.
-#     - 0.6.0: Set-RouterSshPortProxyFirewall's reboot-stable scoping.
 # ---------------------------------------------------------------------------
 
 function Get-NetworkModuleMinimumVersion {
