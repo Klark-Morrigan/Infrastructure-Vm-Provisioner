@@ -327,7 +327,7 @@ Describe 'Invoke-ToolchainStaging' {
             }
     }
 
-    It 'stages a .NET tool as dotnet-tool-<id>-<version>.nupkg, checked as SHA-512' {
+    It 'stages a .NET tool as dotnet-tool-{id}-{version}.nupkg, checked as SHA-512' {
 
         # ARRANGE
         Mock Read-ToolchainDesiredState {
