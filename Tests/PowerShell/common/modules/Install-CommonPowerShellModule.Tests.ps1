@@ -2,6 +2,7 @@
 # the BeforeAll stubs deliberately shadow Import-Module and Remove-Module,
 # so the fake module records the tests hand over bind and no test loads or
 # unloads a real module.
+#
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
     'PSAvoidOverwritingBuiltInCmdlets', '',
     Justification = 'Test stubs deliberately shadow built-ins as a Pester mock seam')]
@@ -47,15 +48,21 @@ Describe 'Install-CommonPowerShellModule' {
         Mock Import-Module { }
         Mock Remove-Module { }
         Mock Install-PowerShellCommonWithRetry { }
-        Mock Get-LoadedModuleLabel { 'Common.PowerShell 9.3.0' }
-        Mock Get-NewestInstalledModule { New-ModuleRecord -Version '9.3.0' }
-        Mock Get-Module { New-ModuleRecord -Version '9.3.0' }
+
+        Mock Get-LoadedModuleLabel {
+            'Common.PowerShell 9.3.1' }
+
+        Mock Get-NewestInstalledModule {
+            New-ModuleRecord -Version '9.3.1' }
+
+        Mock Get-Module {
+            New-ModuleRecord -Version '9.3.1' }
     }
 
     It 'installs when Common.PowerShell is missing' {
 
         # ARRANGE
-        $expectedLowestFloor = [Version] '9.3.0'
+        $expectedLowestFloor = [Version] '9.3.1'
 
         # Missing on the first look, present once the install has run.
         $script:installedLookups = 0
@@ -65,7 +72,7 @@ Describe 'Install-CommonPowerShellModule' {
             $script:installedLookups++
 
             if ($script:installedLookups -gt 1) {
-                New-ModuleRecord -Version '9.3.0'
+                New-ModuleRecord -Version '9.3.1'
             }
         }
 
@@ -81,13 +88,16 @@ Describe 'Install-CommonPowerShellModule' {
             }
     }
 
-    # Below 9.3.0 provision.ps1 would call a function the module does not
-    # export yet.
-    It 'installs when the newest installed version is below 9.3.0' {
+    # Below 9.3.1, a module another module's RequiredModules loaded
+    # stays out of the provisioner's scope.
+    It 'installs when the newest installed version is below 9.3.1' {
 
         # ARRANGE
-        Mock Get-NewestInstalledModule { New-ModuleRecord -Version '9.2.9' }
-        Mock Get-Module { New-ModuleRecord -Version '9.2.9' }
+        Mock Get-NewestInstalledModule {
+            New-ModuleRecord -Version '9.3.0' }
+
+        Mock Get-Module {
+            New-ModuleRecord -Version '9.3.0' }
 
         # ACT
         Install-CommonPowerShellModule
@@ -98,7 +108,7 @@ Describe 'Install-CommonPowerShellModule' {
             -Exactly
     }
 
-    It 'installs nothing when 9.3.0 is already installed' {
+    It 'installs nothing when 9.3.1 is already installed' {
 
         # ACT
         Install-CommonPowerShellModule
@@ -111,9 +121,10 @@ Describe 'Install-CommonPowerShellModule' {
     It 'says what it installs' {
 
         # ARRANGE
-        $expectedLine = 'Installing Common.PowerShell >= 9.3.0 from PSGallery ...'
+        $expectedLine = 'Installing Common.PowerShell >= 9.3.1 from PSGallery ...'
 
-        Mock Get-NewestInstalledModule { New-ModuleRecord -Version '9.2.9' }
+        Mock Get-NewestInstalledModule {
+            New-ModuleRecord -Version '9.3.0' }
 
         # ACT
         Install-CommonPowerShellModule
@@ -165,7 +176,8 @@ Describe 'Install-CommonPowerShellModule' {
     It 'unloads an older loaded version before importing' {
 
         # ARRANGE
-        Mock Get-Module { New-ModuleRecord -Version '9.1.0' }
+        Mock Get-Module {
+            New-ModuleRecord -Version '9.1.0' }
 
         # ACT
         Install-CommonPowerShellModule
@@ -187,7 +199,7 @@ Describe 'Install-CommonPowerShellModule' {
         # ARRANGE
         Mock Get-Module {
             New-ModuleRecord -Version '9.1.0'
-            New-ModuleRecord -Version '9.3.0'
+            New-ModuleRecord -Version '9.3.1'
         }
 
         # ACT
@@ -206,7 +218,7 @@ Describe 'Install-CommonPowerShellModule' {
     It 'logs the version it left loaded' {
 
         # ARRANGE
-        $expectedLine = 'Module loaded: Common.PowerShell 9.3.0'
+        $expectedLine = 'Module loaded: Common.PowerShell 9.3.1'
 
         # ACT
         Install-CommonPowerShellModule

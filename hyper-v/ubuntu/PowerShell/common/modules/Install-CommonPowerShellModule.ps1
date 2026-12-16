@@ -20,11 +20,13 @@ function Install-CommonPowerShellModule {
 
     $moduleName = 'Common.PowerShell'
 
-    # Export-PhaseTimingTreeIfRequested ships in 9.3.0.
+    # In 9.3.1, Invoke-ModuleInstall loads a module into this script's scope
+    # even when another module's RequiredModules already loaded it:
+    # Infrastructure.Network.Windows loads Infrastructure.Wsl that way.
     #
-    # provision.ps1 calls it to hand its timing tree to a parent orchestrator.
+    # Export-PhaseTimingTreeIfRequested, which provision.ps1 calls, ships in 9.3.0.
     #
-    $minimumVersion = [Version] '9.3.0'
+    $minimumVersion = [Version] '9.3.1'
 
     $installedModule = Get-NewestInstalledModule -Name $moduleName
 
