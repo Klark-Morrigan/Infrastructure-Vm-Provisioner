@@ -30,9 +30,16 @@ function Assert-PreflightFindings {
         $details = ($fails | ForEach-Object {
             "    - $($_.Label): $($_.Detail)"
         }) -join "`n"
-        throw (
+        $message =
             "Host network preflight failed for switch '$SwitchName' " +
             "($($fails.Count) FAIL):`n$details"
-        )
+
+        # Thrown as a record with its own error ID,
+        # so a caller can tell this verdict from a preflight that broke.
+        throw [System.Management.Automation.ErrorRecord]::new(
+            [System.InvalidOperationException]::new($message),
+            (Get-PreflightFailureErrorId),
+            [System.Management.Automation.ErrorCategory]::InvalidResult,
+            $SwitchName)
     }
 }

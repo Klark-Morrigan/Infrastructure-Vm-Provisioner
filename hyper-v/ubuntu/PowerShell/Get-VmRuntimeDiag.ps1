@@ -24,7 +24,7 @@
     Mirrors provision.ps1 / deprovision.ps1's -SecretSuffix parameter.
 
 .EXAMPLE
-    .\scripts\Get-VmRuntimeDiag.ps1 -VmName router-e2e -SecretSuffix '-E2E'
+    .\hyper-v\ubuntu\PowerShell\Get-VmRuntimeDiag.ps1 -VmName router-e2e -SecretSuffix '-E2E'
 #>
 
 param(
@@ -40,25 +40,18 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-# The PowerShell reconciler (entry scripts + common/ helpers) lives under
-# the hyper-v\ubuntu\PowerShell slice; this diag tool reuses those helpers.
-$ubuntu   = Join-Path $repoRoot 'hyper-v\ubuntu\PowerShell'
+# Dot-sourcing this installs and loads every module the provisioner needs.
+. "$PSScriptRoot\Install-ModuleDependencies.ps1"
 
-# Install-ModuleDependencies.ps1 is a script BODY, not a function:
-# dot-sourcing it executes the install + import directly into the
-# caller's scope (the docstring on the file explains why - chicken-
-# and-egg with Common.PowerShell). No explicit invocation needed.
-. (Join-Path $ubuntu 'Install-ModuleDependencies.ps1')
+. "$PSScriptRoot\common\config\Read-VmProvisionerConfig.ps1"
+. "$PSScriptRoot\common\config\ConvertFrom-VmConfigJson.ps1"
+. "$PSScriptRoot\common\config\Get-SanitizedVmDisplay.ps1"
 
-. (Join-Path $ubuntu 'common\config\Read-VmProvisionerConfig.ps1')
-. (Join-Path $ubuntu 'common\config\ConvertFrom-VmConfigJson.ps1')
-. (Join-Path $ubuntu 'common\config\Get-SanitizedVmDisplay.ps1')
 # Pure helpers Invoke-VmRuntimeDiag depends on. Provision.ps1
 # dot-sources them too; this script mirrors the order.
-. (Join-Path $ubuntu 'common\diag\Get-VmDiagFolder.ps1')
-. (Join-Path $ubuntu 'common\network\Get-VmAdapterIPv4.ps1')
-. (Join-Path $ubuntu 'common\diag\Invoke-VmRuntimeDiag.ps1')
+. "$PSScriptRoot\common\diag\Get-VmDiagFolder.ps1"
+. "$PSScriptRoot\common\network\Get-VmAdapterIPv4.ps1"
+. "$PSScriptRoot\common\diag\Invoke-VmRuntimeDiag.ps1"
 
 # Read-VmProvisionerConfig already routes the JSON through
 # ConvertFrom-VmConfigJson + ConvertTo-Array, so the return is the
@@ -76,15 +69,26 @@ if (-not $vm) {
 # Workload VMs need their _RouterVm stamped for New-VmSshClientWithJump
 # to dispatch through the router. provision.ps1 step 7 normally does
 # this; replicate the minimum here so the diag works for workloads too.
-$routerVm = $vms | Where-Object kind -eq 'router' | Select-Object -First 1
-if ($vm.kind -ne 'router' -and $routerVm) {
-    $vm | Add-Member -NotePropertyName _RouterVm `
-                     -NotePropertyValue $routerVm -Force
+$routerVm = $vms |
+    Where-Object kind -eq 'router' |
+    Select-Object -First 1
+
+if ($vm.kind -ne 'router' `
+        -and $routerVm) {
+
+    $vm |
+        Add-Member `
+            -NotePropertyName _RouterVm `
+            -NotePropertyValue $routerVm `
+            -Force
 }
 
-$diagFolder = Invoke-VmRuntimeDiag -Vm           $vm `
-                                   -VmConfigPath $vm.vmConfigPath
+$diagFolder = Invoke-VmRuntimeDiag `
+    -Vm $vm `
+    -VmConfigPath $vm.vmConfigPath
 
 Write-Host ""
-Write-Host "Runtime diag captured under:" -ForegroundColor Green
+Write-Host "Runtime diag captured under:" `
+    -ForegroundColor Green
+
 Write-Host "  $diagFolder"

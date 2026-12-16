@@ -5,7 +5,9 @@
     shared seed helpers (Initialize-SeedConfigDirectory,
     New-CloudInitMetaData, New-CloudInitUserBlock,
     New-CloudInitDisableNetworkConfigEntry, Format-CloudInitLiteralBlock,
-    Write-VmSeedIso, New-StaticNetplanYaml) have loaded.
+    Write-VmSeedIso, New-StaticNetplanYaml) and the router payload builders
+    (Get-RouterManagementAddress, New-RouterDnsmasqConf,
+    New-RouterNftablesConf) have loaded.
 #>
 
 # ---------------------------------------------------------------------------
@@ -27,7 +29,8 @@
 #     - /etc/nftables.conf            : MASQUERADE on ext0 (outbound
 #         egress) and a FORWARD chain that lets priv0 -> ext0 establish
 #         new connections while only allowing ext0 -> priv0 for already-
-#         established / related traffic. Loaded by nftables.service.
+#         established / related traffic. INPUT drops by default: on ext0
+#         only the management host reaches SSH. Loaded by nftables.service.
 #     - /etc/dnsmasq.d/router.conf    : dnsmasq bound to the private NIC
 #         IP, no-resolv so it doesn't trip over systemd-resolved on the
 #         router itself, with the VM's upstream DNS server as the
@@ -90,7 +93,10 @@ function Invoke-RouterSeedIsoGeneration {
     )
 
     Write-Host ""
-    Write-Host "--- Router cloud-init ISO: $($Vm.vmName) ---" -ForegroundColor Cyan
+
+    Write-Host `
+        "--- Router cloud-init ISO: $($Vm.vmName) ---" `
+        -ForegroundColor Cyan
 
     Initialize-SeedConfigDirectory -Path $Vm.vmConfigPath
 
@@ -100,13 +106,27 @@ function Invoke-RouterSeedIsoGeneration {
     # for why deterministic-from-vmName rather than letting Hyper-V auto-
     # assign.
     # ------------------------------------------------------------------
-    $extMac  = Get-RouterNicStaticMac -VmName $Vm.vmName -Role 'external'
-    $privMac = Get-RouterNicStaticMac -VmName $Vm.vmName -Role 'private'
+    $extMac = Get-RouterNicStaticMac `
+        -VmName $Vm.vmName `
+        -Role 'external'
 
-    Add-Member -InputObject $Vm -MemberType NoteProperty `
-               -Name '_externalMac' -Value $extMac.HyperV -Force
-    Add-Member -InputObject $Vm -MemberType NoteProperty `
-               -Name '_privateMac'  -Value $privMac.HyperV -Force
+    $privMac = Get-RouterNicStaticMac `
+        -VmName $Vm.vmName `
+        -Role 'private'
+
+    Add-Member `
+        -InputObject $Vm `
+        -MemberType NoteProperty `
+        -Name '_externalMac' `
+        -Value $extMac.HyperV `
+        -Force
+
+    Add-Member `
+        -InputObject $Vm `
+        -MemberType NoteProperty `
+        -Name '_privateMac' `
+        -Value $privMac.HyperV `
+        -Force
 
     $metaData = New-CloudInitMetaData -VmName $Vm.vmName
 
@@ -150,13 +170,13 @@ function Invoke-RouterSeedIsoGeneration {
     }
     else {
         $extEntry = New-StaticNetplanYaml `
-            -Key        'ext0' `
+            -Key 'ext0' `
             -MacAddress $extMac.Netplan `
-            -SetName    'ext0' `
-            -IpAddress  $Vm.ipAddress `
+            -SetName 'ext0' `
+            -IpAddress $Vm.ipAddress `
             -SubnetMask $Vm.subnetMask `
-            -Gateway    $Vm.gateway `
-            -Dns        $Vm.dns `
+            -Gateway $Vm.gateway `
+            -Dns $Vm.dns `
             -NoWrapper
     }
 
@@ -169,10 +189,10 @@ function Invoke-RouterSeedIsoGeneration {
     # wait-for-SSH. ext0 stays required (no -Optional) so the upstream link
     # must be up before the runcmd apt work runs.
     $privEntry = New-StaticNetplanYaml `
-        -Key        'priv0' `
+        -Key 'priv0' `
         -MacAddress $privMac.Netplan `
-        -SetName    'priv0' `
-        -IpAddress  $Vm.privateIpAddress `
+        -SetName 'priv0' `
+        -IpAddress $Vm.privateIpAddress `
         -SubnetMask $Vm.subnetMask `
         -Optional `
         -NoWrapper
@@ -185,55 +205,15 @@ $extEntry
 $privEntry
 "@
 
-    # ------------------------------------------------------------------
-    # nftables ruleset. Static interface names (ext0 / priv0) are stable
-    # because the netplan above pins them via set-name. Policy on FORWARD
-    # is drop so anything that is not in the two explicit accept rules
-    # is rejected; policy on INPUT/OUTPUT is accept because the router's
-    # own traffic is not the concern of this feature.
-    # ------------------------------------------------------------------
-    $nftablesConf = @'
-#!/usr/sbin/nft -f
+    # The ruleset and the dnsmasq config each have their own builder, where
+    # the reasons for their contents live. The ruleset's is shared with the
+    # tool that updates a running router, so both write the same text.
+    $nftablesConf = New-RouterNftablesConf `
+        -ManagementAddress (Get-RouterManagementAddress -Vm $Vm)
 
-flush ruleset
-
-table inet filter {
-    chain input {
-        type filter hook input priority filter; policy accept;
-    }
-    chain forward {
-        type filter hook forward priority filter; policy drop;
-        iifname "priv0" oifname "ext0" accept
-        iifname "ext0" oifname "priv0" ct state established,related accept
-    }
-    chain output {
-        type filter hook output priority filter; policy accept;
-    }
-}
-
-table ip nat {
-    chain postrouting {
-        type nat hook postrouting priority srcnat; policy accept;
-        oifname "ext0" masquerade
-    }
-}
-'@
-
-    # ------------------------------------------------------------------
-    # dnsmasq config. bind-interfaces restricts the listener to the
-    # specified address only (default: bind to wildcard, accept queries
-    # on any interface) so a downstream-side resolver can't accidentally
-    # serve queries from the upstream side. no-resolv stops dnsmasq from
-    # reading /etc/resolv.conf for upstream resolvers - the upstream is
-    # whatever the operator configured on the VM (Vm.dns), full stop.
-    # ------------------------------------------------------------------
-    $dnsmasqConf = @"
-no-resolv
-interface=priv0
-bind-interfaces
-listen-address=$($Vm.privateIpAddress)
-server=$($Vm.dns)
-"@
+    $dnsmasqConf = New-RouterDnsmasqConf `
+        -ListenAddress $Vm.privateIpAddress `
+        -UpstreamDns $Vm.dns
 
     # sysctl: forwarding flag. Loaded by sysctl --system in runcmd.
     $sysctlConf = 'net.ipv4.ip_forward = 1'
@@ -321,12 +301,15 @@ RestartSec=5
     # `timeout 120` bounds the wait so a genuinely broken DNS path fails
     # predictably instead of hanging.
     # ------------------------------------------------------------------
-    $userBlock        = New-CloudInitUserBlock -Username $Vm.username -Password $Vm.password
-    $disableEntry     = New-CloudInitDisableNetworkConfigEntry
-    $netplanIndented  = Format-CloudInitLiteralBlock -Body $netplanYaml
-    $sysctlIndented   = Format-CloudInitLiteralBlock -Body $sysctlConf
-    $nftablesIndented      = Format-CloudInitLiteralBlock -Body $nftablesConf
-    $dnsmasqIndented       = Format-CloudInitLiteralBlock -Body $dnsmasqConf
+    $userBlock = New-CloudInitUserBlock `
+        -Username $Vm.username `
+        -Password $Vm.password
+
+    $disableEntry = New-CloudInitDisableNetworkConfigEntry
+    $netplanIndented = Format-CloudInitLiteralBlock -Body $netplanYaml
+    $sysctlIndented = Format-CloudInitLiteralBlock -Body $sysctlConf
+    $nftablesIndented = Format-CloudInitLiteralBlock -Body $nftablesConf
+    $dnsmasqIndented = Format-CloudInitLiteralBlock -Body $dnsmasqConf
     $dnsmasqDropInIndented = Format-CloudInitLiteralBlock -Body $dnsmasqDropIn
 
     $userData = @"
@@ -389,8 +372,9 @@ runcmd:
     # network-config ships the same netplan so cloud-init's init-local
     # stage brings both NICs up on first boot before the config stage
     # runs apt. Identical content to /etc/netplan/99-router.yaml above.
-    Write-VmSeedIso -Vm $Vm `
-                    -MetaData      $metaData `
-                    -UserData      $userData `
-                    -NetworkConfig $netplanYaml
+    Write-VmSeedIso `
+        -Vm $Vm `
+        -MetaData $metaData `
+        -UserData $userData `
+        -NetworkConfig $netplanYaml
 }

@@ -9,8 +9,22 @@
 .DESCRIPTION
     A thin entry point: it loads the preflight functions and hands over to
     Invoke-HostNetworkPreflightCheck, which runs Assert-HostNetworkPreflight
-    and turns its verdict into an exit code - 0 for a clean host, 1 for any
-    FAIL - so the script is composable with shell pipelines / CI.
+    and turns its verdict into an exit code, so the script is composable
+    with shell pipelines / CI.
+
+    EXIT CODES. Three, not two, so "the host is broken" and "I could not
+    look" are never confused - they call for completely different actions:
+
+      0  the host passed every check
+      1  the host is FAULTY. A check reported FAIL, or the relay could not
+         be re-laid after a repair
+      2  the preflight COULD NOT RUN - the Infrastructure.Network.Windows
+         version it needs could not be installed, or the preflight broke
+         before a verdict. Says nothing about the host
+
+    Before the checks it installs the Infrastructure.Network.Windows version
+    the provisioner requires, from PSGallery, when the host does not have it.
+    A host that already has it makes no network call.
 
     Read-only by default. The WAN adapter is auto-detected on every run,
     since detecting it changes nothing. Under -AutoRepair the profile and
@@ -52,10 +66,10 @@
     that check is a false positive. The finding still prints.
 
 .EXAMPLE
-    .\scripts\Test-HostNetworkPreflight.ps1
+    .\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1
 
 .EXAMPLE
-    .\scripts\Test-HostNetworkPreflight.ps1 -AutoRepair
+    .\hyper-v\ubuntu\PowerShell\Test-HostNetworkPreflight.ps1 -AutoRepair
 #>
 
 param(
@@ -70,24 +84,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-
-# Reset-IcsSharing, the Ics/Profile/DNS check functions, and
-# Get-WirelessNetAdapter ship in Infrastructure.Network.Windows. The
-# orchestrator + its elevation/findings helpers stay local to the
-# provisioner. Floor 1.5.0: this wrapper exists to hand an operator the
-# next action, and below 1.5.0 the ICS-proxy verdict describes its fix in
-# prose instead of shipping the commands that carry it out. Subsumes the
-# 1.3.0 floor (Get-WirelessNetAdapter, used by the WAN auto-detect and the
-# orchestrator's MAC checks) and matches the agent-side floor in
-# Install-ModuleDependencies.ps1.
-Import-Module Infrastructure.Network.Windows `
-    -MinimumVersion 1.5.0 `
-    -ErrorAction Stop
-
-. (Join-Path `
-    $repoRoot `
-    'hyper-v\ubuntu\PowerShell\common\network\preflight\Import-PreflightFunctions.ps1')
+# Only the functions are loaded here.
+# Invoke-HostNetworkPreflightCheck installs the one module it needs,
+# so a failed install reaches the operator as an exit code and not a stack.
+. "$PSScriptRoot\common\modules\Import-ModuleInstallFunctions.ps1"
+. "$PSScriptRoot\common\network\preflight\Import-PreflightFunctions.ps1"
 
 # Only what the operator typed is passed on, so each default has one home.
 exit (Invoke-HostNetworkPreflightCheck @PSBoundParameters)
